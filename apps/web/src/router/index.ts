@@ -20,6 +20,10 @@ const router = createRouter({
       component: () => import("@/pages/home/index.vue"),
     },
     {
+      path: "/account",
+      component: () => import("@/pages/account/index.vue"),
+    },
+    {
       path: "/canvas",
       redirect: "/workspace",
     },

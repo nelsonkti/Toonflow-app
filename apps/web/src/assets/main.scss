@@ -1,4 +1,10 @@
 html:root {
+  --xiuying-ink: #172033;
+  --xiuying-muted: #6f7890;
+  --xiuying-accent: #5b5ce2;
+  --xiuying-accent-deep: #3c3ea7;
+  --xiuying-surface: #f7f8fc;
+  --xiuying-line: rgba(23, 32, 51, 0.11);
   --ui-radius: 8px;
   --ui-radius-small: calc(var(--ui-radius) * 0.5);
   --ui-radius-large: calc(var(--ui-radius) * 1.5);
@@ -59,6 +65,7 @@ html,
 body,
 #app {
   margin: 0;
+  font-family: Inter, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
 * {

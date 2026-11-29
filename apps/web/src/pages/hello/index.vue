@@ -20,7 +20,7 @@
       </div>
       <div v-else class="welcomeContent">
         <h1 id="welcomeTitle">快速开始</h1>
-        <p class="description">登录 Toonflow 即可免配置快速开始，直接开启创作。</p>
+        <p class="description">登录秀影即可免配置快速开始，直接开启创作。</p>
         <accountPanel v-if="!loggedIn" class="accountContent" @loggedIn="startWithAccount" />
         <el-button v-else class="startButton" type="primary" :loading="saving" @click="completeSetup">开始使用</el-button>
         <div class="secondaryActions">
@@ -37,14 +37,14 @@
 
       <footer class="pageFooter">
         <el-button class="deviceLink" size="small" :icon="IconDevices" @click="mobileConnectVisible = true">{{ mobileConnectionLabel }}</el-button>
-        <p>© {{ new Date().getFullYear() }} Toonflow · 保留所有权利。</p>
+        <p>© {{ new Date().getFullYear() }} 秀影 · 保留所有权利。</p>
       </footer>
     </section>
     <div class="artPanel" aria-hidden="true">
       <bg class="artBg" />
       <div class="artBrand">
         <span class="artLogo" v-html="logoSvg" />
-        <span class="artName">Toonflow</span>
+        <span class="artName">秀影</span>
       </div>
     </div>
     <mobileConnect v-model="mobileConnectVisible" />
@@ -56,20 +56,22 @@ import { defineAsyncComponent, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { IconArrowLeft, IconDevices } from "@tabler/icons-vue";
-import { customProviders, multiTenantEnabled, toonflowAccountToken } from "@/stores/settings";
+import { customProviders, multiTenantEnabled } from "@/stores/settings";
+import { publicWeb } from "@/stores/multiTenant";
 import { useHelloStore } from "@/stores/hello";
 import anonymousData from "@/lib/anonymousData";
 import logoSvg from "@toonflow/assets/logo.svg?raw";
 import bg from "./bg.vue";
 import languageSelect from "@/components/languageSelect.vue";
 import { mobileConnectionLabel } from "@/lib/mobile";
+import { getSottoSession } from "@/lib/sottoBilling";
 
 const accountPanel = defineAsyncComponent(() => import("@/components/settings/panels/account/index.vue"));
 const languageModel = defineAsyncComponent(() => import("@/components/settings/panels/languageModel/index.vue"));
 const mobileConnect = defineAsyncComponent(() => import("@/components/mobileConnect.vue"));
 const mobileConnectVisible = ref(false);
 const view = ref<"welcome" | "custom">("welcome");
-const loggedIn = ref(!!toonflowAccountToken.value);
+const loggedIn = ref(!!getSottoSession());
 const saving = ref(false);
 const router = useRouter();
 const hello = useHelloStore();
@@ -83,8 +85,8 @@ async function completeSetup() {
   if (saving.value) return;
   saving.value = true;
   try {
-    await hello.complete();
-    anonymousData.track(view.value === "custom" || toonflowAccountToken.value ? "onboarding.complete" : "onboarding.skip");
+    if (!publicWeb.value) await hello.complete();
+    anonymousData.track(view.value === "custom" || getSottoSession() ? "onboarding.complete" : "onboarding.skip");
     await router.replace("/home");
   } catch {
     ElMessage.error("保存引导状态失败，请重试");

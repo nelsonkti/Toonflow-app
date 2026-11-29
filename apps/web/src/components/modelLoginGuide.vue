@@ -1,6 +1,6 @@
 <template>
   <div class="modelLoginGuide">
-    <span>登录 Toonflow 后即可使用官方模型，无需手动配置 API Key。</span>
+    <span>微信扫码登录秀影后即可使用已授权模型，无需手动配置 API Key。</span>
     <el-button type="primary" size="small" @click.stop="openLogin">前往登录</el-button>
   </div>
 </template>

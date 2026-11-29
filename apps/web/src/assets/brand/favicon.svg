@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="xiuyingBrand" x1="16" y1="14" x2="84" y2="88" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6D5DF6" />
+      <stop offset="1" stop-color="#22C7A5" />
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="84" height="84" rx="28" fill="#17172B" />
+  <path d="M31 28h17.5c12.15 0 20.5 8.53 20.5 21.96S60.65 72 48.5 72H31V28Z" fill="url(#xiuyingBrand)" />
+  <path d="M43 39v22h5.3c5.55 0 9.7-3.85 9.7-11s-4.15-11-9.7-11H43Z" fill="#17172B" />
+  <path d="m22 25 3-7 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" fill="#F5F2FF" />
+</svg>
