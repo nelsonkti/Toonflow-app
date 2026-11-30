@@ -43,7 +43,7 @@
     <div class="artPanel" aria-hidden="true">
       <bg class="artBg" />
       <div class="artBrand">
-        <span class="artLogo" v-html="logoSvg" />
+        <span class="artLogo"><img :src="logoUrl" alt="" /></span>
         <span class="artName">秀影</span>
       </div>
     </div>
@@ -60,7 +60,7 @@ import { customProviders, multiTenantEnabled } from "@/stores/settings";
 import { publicWeb } from "@/stores/multiTenant";
 import { useHelloStore } from "@/stores/hello";
 import anonymousData from "@/lib/anonymousData";
-import logoSvg from "@toonflow/assets/logo.svg?raw";
+import logoUrl from "@toonflow/assets/sottoLogo.png";
 import bg from "./bg.vue";
 import languageSelect from "@/components/languageSelect.vue";
 import { mobileConnectionLabel } from "@/lib/mobile";
@@ -290,14 +290,14 @@ async function completeSetup() {
         height: 44px;
         line-height: 0;
 
-        :deep(svg) {
+        img {
           display: block;
           width: 100%;
           height: 100%;
         }
 
         :deep(path) {
-          fill: #fff;
+          object-fit: contain;
         }
       }
 

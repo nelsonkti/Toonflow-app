@@ -50,7 +50,7 @@
         <div><span>累计请求</span><strong>{{ formatNumber(session.account.requestCount) }}</strong></div>
       </div>
 
-      <section class="usageSection">
+      <section v-if="(props.section === 'usage' || !props.section)" class="usageSection">
         <div class="sectionHeading"><div><h4>消费明细</h4><p>仅展示秀影应用的模型调用记录，数据来自 new-api 服务端。</p></div><el-button size="small" :loading="usageLoading" @click="refreshUsage">刷新</el-button></div>
         <el-alert v-if="usageError" :title="usageError" type="info" :closable="false" showIcon />
         <template v-else>
@@ -70,15 +70,15 @@
         </template>
       </section>
 
-      <div v-if="subscription" class="subscriptionSummary">
+      <div v-if="props.section !== 'usage' && subscription" class="subscriptionSummary">
         <div><span>当前套餐</span><strong>{{ currentPlanTitle }}</strong></div>
         <div><span>套餐剩余创作点</span><strong>{{ formatCreativePoints(remainingQuota) }}</strong></div>
         <div><span>有效期至</span><strong>{{ formatTime(subscription.endTime) }}</strong></div>
         <el-button size="small" @click="() => installModels()">同步模型</el-button>
       </div>
-      <el-alert v-else title="当前没有有效月度套餐，但登录返回的 API Key 仍可直接调用已授权模型；购买套餐后会获得对应额度和权益。" type="info" :closable="false" showIcon />
+      <el-alert v-else-if="props.section !== 'usage'" title="当前没有有效月度套餐，但登录返回的 API Key 仍可直接调用已授权模型；购买套餐后会获得对应额度和权益。" type="info" :closable="false" showIcon />
 
-      <div v-if="plans.length" class="planGrid">
+      <div v-if="(props.section === 'wallet' || !props.section) && plans.length" class="planGrid">
         <article v-for="plan in plans" :key="plan.id" class="planCard" :class="{ recommended: plan.recommended }">
           <span v-if="plan.badgeText || plan.recommended" class="planBadge">{{ plan.badgeText || "推荐方案" }}</span>
           <div class="planTitle"><h4>{{ plan.title }}</h4><span>{{ plan.subtitle || `${plan.durationMonths} 个月有效` }}</span></div>
@@ -89,25 +89,25 @@
           <el-button class="planButton" type="primary" :loading="processingPlan === plan.id" :disabled="Boolean(processingPlan) || Boolean(pendingOrder)" @click="purchase(plan)">{{ pendingOrder ? "已有待支付订单" : processingPlan === plan.id ? "创建订单中" : "购买月度套餐" }}</el-button>
         </article>
       </div>
-      <el-empty v-else description="暂未配置可购买的月度套餐，请稍后刷新" :image-size="70" />
+      <el-empty v-else-if="props.section === 'wallet' || !props.section" description="暂未配置可购买的月度套餐，请稍后刷新" :image-size="70" />
 
-      <div v-if="pendingOrder" class="pendingOrder">
+      <div v-if="(props.section === 'wallet' || !props.section) && pendingOrder" class="pendingOrder">
         <div><strong>待支付订单</strong><span>{{ pendingOrder.planTitle }} · {{ pendingOrder.tradeNo }}</span></div>
         <div class="pendingActions"><el-tag type="warning">{{ orderStatusLabel(pendingOrder.status) }}</el-tag><el-button v-if="pendingPayment" size="small" type="primary" @click="openPayment">继续支付</el-button><el-button size="small" @click="cancelPendingOrder">取消订单</el-button><el-button size="small" @click="refreshOrders">刷新状态</el-button></div>
       </div>
 
-      <div v-if="paymentFeedback" class="paymentFeedback" :class="paymentFeedback.type">
+      <div v-if="(props.section === 'wallet' || !props.section) && paymentFeedback" class="paymentFeedback" :class="paymentFeedback.type">
         <strong>{{ paymentFeedback.title }}</strong><span>{{ paymentFeedback.message }}</span>
       </div>
 
-      <section class="modelSection">
+      <section v-if="(props.section === 'overview' || !props.section)" class="modelSection">
         <div class="sectionHeading"><div><h4>可用模型</h4><p>登录返回的 API Key 会直接用于模型请求，订阅接口只负责权益和订单状态。</p></div><el-button size="small" :loading="modelsLoading" @click="refreshModels">刷新</el-button></div>
         <div v-if="models.length" class="modelList"><el-tag v-for="model in models" :key="model.id" effect="plain">{{ model.name }}<small>API Key</small></el-tag></div>
         <el-empty v-else description="暂无可用模型，购买套餐或检查 Key 权限后重试" :image-size="64" />
         <el-button v-if="models.length" class="installButton" type="success" plain :loading="installing" @click="() => installModels()">同步到秀影模型供应商</el-button>
       </section>
 
-      <section class="ordersSection"><div class="sectionHeading"><div><h4>月付订单</h4><p>支付结果以服务端订单查询和回调为准。</p></div><el-button size="small" @click="refreshOrders">刷新</el-button></div><el-table v-if="orders.length" :data="orders" size="small" stripe><el-table-column prop="planTitle" label="套餐" min-width="130" /><el-table-column label="金额" width="100"><template #default="scope">{{ scope.row.currency === "CNY" ? "¥" : scope.row.currency }}{{ scope.row.money.toFixed(2) }}</template></el-table-column><el-table-column label="状态" width="90"><template #default="scope"><el-tag :type="orderTagType(scope.row.status)" size="small">{{ orderStatusLabel(scope.row.status) }}</el-tag></template></el-table-column><el-table-column label="时间" min-width="150"><template #default="scope">{{ formatTime(scope.row.createTime) }}</template></el-table-column></el-table><el-empty v-else description="暂无月付订单" :image-size="58" /></section>
+      <section v-if="(props.section === 'wallet' || !props.section)" class="ordersSection"><div class="sectionHeading"><div><h4>月付订单</h4><p>支付结果以服务端订单查询和回调为准。</p></div><el-button size="small" @click="refreshOrders">刷新</el-button></div><el-table v-if="orders.length" :data="orders" size="small" stripe><el-table-column prop="planTitle" label="套餐" min-width="130" /><el-table-column label="金额" width="100"><template #default="scope">{{ scope.row.currency === "CNY" ? "¥" : scope.row.currency }}{{ scope.row.money.toFixed(2) }}</template></el-table-column><el-table-column label="状态" width="90"><template #default="scope"><el-tag :type="orderTagType(scope.row.status)" size="small">{{ orderStatusLabel(scope.row.status) }}</el-tag></template></el-table-column><el-table-column label="时间" min-width="150"><template #default="scope">{{ formatTime(scope.row.createTime) }}</template></el-table-column></el-table><el-empty v-else description="暂无月付订单" :image-size="58" /></section>
     </template>
 
     <el-dialog v-model="paymentQrVisible" title="完成支付" width="min(380px, calc(100vw - 32px))" alignCenter appendToBody destroyOnClose>
@@ -129,7 +129,7 @@ import { invalidateNodeModels } from "@toonflow/nodes-scaffold/nodeAi";
 import { saveSettings } from "@/stores/settings";
 import { buildSottoProvider, cancelSottoOrder, createSottoOrder, getSottoAccount, getSottoModels, getSottoOrder, getSottoPlans, getSottoSelf, getSottoSession, getSottoUsage, getSottoUsageSummary, listSottoOrders, logoutSottoSession, pollSottoQrLogin, saveSottoSession, startSottoQrLogin, submitSottoPaymentForm, sottoQuotaPerCreativePoint, sottoSessionEvent, xiuyingProviderId, type SottoMonthlyPlan, type SottoModel, type SottoOrder, type SottoSession, type SottoSubscription, type SottoUsageItem, type SottoUsageSummary } from "@/lib/sottoBilling";
 
-defineProps<{ visible?: boolean }>();
+const props = defineProps<{ visible?: boolean; section?: "overview" | "wallet" | "usage" }>();
 const emit = defineEmits<{ loggedIn: [] }>();
 const loading = defineModel<boolean>("loading", { default: false });
 const session = ref<SottoSession | null>(getSottoSession());

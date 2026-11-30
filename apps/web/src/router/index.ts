@@ -22,6 +22,12 @@ const router = createRouter({
     {
       path: "/account",
       component: () => import("@/pages/account/index.vue"),
+      children: [
+        { path: "", redirect: "/account/overview" },
+        { path: "overview", name: "accountOverview", component: () => import("@/pages/account/overview.vue") },
+        { path: "wallet", name: "accountWallet", component: () => import("@/pages/account/wallet.vue") },
+        { path: "usage", name: "accountUsage", component: () => import("@/pages/account/usage.vue") },
+      ],
     },
     {
       path: "/canvas",

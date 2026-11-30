@@ -171,12 +171,12 @@ const themes = [
   { value: "system", label: "跟随系统", description: "自动切换", icon: IconDeviceDesktop },
 ];
 const colors = [
-  { value: "#409eff", label: "天空蓝" },
-  { value: "#6366f1", label: "鸢尾紫" },
-  { value: "#a855f7", label: "薰衣紫" },
-  { value: "#e34b83", label: "蔷薇粉" },
-  { value: "#e89524", label: "琥珀橙" },
-  { value: "#18a17c", label: "松石绿" },
+  { value: "#0e7490", label: "秀影青" },
+  { value: "#16c5c8", label: "青绿高光" },
+  { value: "#17a673", label: "创作绿" },
+  { value: "#f59e0b", label: "暖阳金" },
+  { value: "#e76f51", label: "珊瑚橙" },
+  { value: "#64748b", label: "雾岩灰" },
 ];
 function changeColor(value: string | null) {
   if (value) updateUiSettings({ primaryColor: value });
