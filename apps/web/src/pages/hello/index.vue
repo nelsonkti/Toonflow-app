@@ -1,38 +1,12 @@
 <template>
-  <main class="hello" :class="{ configuring: !multiTenantEnabled && view !== 'welcome' }">
+  <main class="hello">
     <div class="pageLanguage"><languageSelect popover /></div>
     <section class="welcomePanel" aria-labelledby="welcomeTitle">
-      <div v-if="!multiTenantEnabled && view !== 'welcome'" class="providerContent">
-        <header class="providerHeader">
-          <el-button text :icon="IconArrowLeft" :disabled="saving" @click="view = 'welcome'">返回</el-button>
-          <h1 id="welcomeTitle">配置第三方模型</h1>
-        </header>
-        <div class="providerBody">
-          <languageModel />
-        </div>
-        <el-button
-          type="primary"
-          :loading="saving"
-          :disabled="!customProviders.some((provider) => provider.models.length)"
-          @click="completeSetup">
-          开始使用
-        </el-button>
-      </div>
-      <div v-else class="welcomeContent">
+      <div class="welcomeContent">
         <h1 id="welcomeTitle">快速开始</h1>
         <p class="description">登录秀影即可免配置快速开始，直接开启创作。</p>
         <accountPanel v-if="!loggedIn" class="accountContent" @loggedIn="startWithAccount" />
         <el-button v-else class="startButton" type="primary" :loading="saving" @click="completeSetup">开始使用</el-button>
-        <div class="secondaryActions">
-          <template v-if="!multiTenantEnabled">
-            <el-button class="secondaryButton" round :disabled="saving" @click="view = 'custom'">
-              <icon-key class="buttonIcon" />
-              配置第三方模型
-            </el-button>
-            <span class="separator">或</span>
-          </template>
-          <el-button class="secondaryButton" round :loading="saving" @click="completeSetup">稍后配置</el-button>
-        </div>
       </div>
 
       <footer class="pageFooter">
@@ -55,8 +29,7 @@
 import { defineAsyncComponent, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { IconArrowLeft, IconDevices } from "@tabler/icons-vue";
-import { customProviders, multiTenantEnabled } from "@/stores/settings";
+import { IconDevices } from "@tabler/icons-vue";
 import { publicWeb } from "@/stores/multiTenant";
 import { useHelloStore } from "@/stores/hello";
 import anonymousData from "@/lib/anonymousData";
@@ -67,10 +40,8 @@ import { mobileConnectionLabel } from "@/lib/mobile";
 import { getSottoSession } from "@/lib/sottoBilling";
 
 const accountPanel = defineAsyncComponent(() => import("@/components/settings/panels/account/index.vue"));
-const languageModel = defineAsyncComponent(() => import("@/components/settings/panels/languageModel/index.vue"));
 const mobileConnect = defineAsyncComponent(() => import("@/components/mobileConnect.vue"));
 const mobileConnectVisible = ref(false);
-const view = ref<"welcome" | "custom">("welcome");
 const loggedIn = ref(!!getSottoSession());
 const saving = ref(false);
 const router = useRouter();
@@ -85,11 +56,19 @@ async function completeSetup() {
   if (saving.value) return;
   saving.value = true;
   try {
-    if (!publicWeb.value) await hello.complete();
-    anonymousData.track(view.value === "custom" || getSottoSession() ? "onboarding.complete" : "onboarding.skip");
-    await router.replace("/home");
-  } catch {
+    if (!publicWeb.value && !hello.completed) await hello.complete();
+  } catch (error) {
+    if (error instanceof Error) console.error("保存引导状态失败：", error.message);
     ElMessage.error("保存引导状态失败，请重试");
+    saving.value = false;
+    return;
+  }
+  anonymousData.track("onboarding.complete");
+  try {
+    await router.replace("/home");
+  } catch (error) {
+    console.error("加载首页失败，重新加载应用：", error);
+    window.location.reload();
   } finally {
     saving.value = false;
   }
@@ -121,31 +100,6 @@ async function completeSetup() {
     min-width: 0;
     min-height: 544px;
     padding: 48px clamp(24px, 4.4vw, 64px);
-
-    .providerContent {
-      grid-row: 1;
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      gap: 24px;
-      min-width: 0;
-      min-height: 0;
-      overflow: hidden;
-
-      .providerHeader {
-        h1 {
-          margin: 16px 0 0;
-          font-size: 28px;
-          font-weight: 650;
-        }
-      }
-
-      .providerBody {
-        min-height: 0;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding: 2px;
-      }
-    }
 
     .welcomeContent {
       grid-row: 1;
@@ -191,35 +145,6 @@ async function completeSetup() {
         width: 100%;
         min-height: 42px;
       }
-
-      .buttonIcon {
-        width: 18px;
-        height: 18px;
-        margin-inline-end: 8px;
-      }
-
-      .secondaryActions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-        margin-top: 20px;
-
-        .separator {
-          color: var(--el-text-color-secondary);
-          font-size: 13px;
-        }
-
-        .secondaryButton {
-          height: auto;
-          min-height: 36px;
-          margin: 0;
-          padding: 8px 16px;
-          white-space: normal;
-          font-size: 13px;
-        }
-      }
     }
 
     .pageFooter {
@@ -241,22 +166,6 @@ async function completeSetup() {
       p {
         margin: 10px 0 0;
         line-height: 1.6;
-      }
-    }
-  }
-
-  &.configuring {
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-
-    .welcomePanel {
-      grid-template-rows: minmax(0, 1fr) auto;
-      gap: 24px;
-      min-height: 0;
-
-      .pageFooter {
-        grid-row: 2;
       }
     }
   }

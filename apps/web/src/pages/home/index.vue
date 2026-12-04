@@ -1,7 +1,7 @@
 <template>
-  <div class="home" :class="{ sidebarCollapsed }" :inert="creating || opening || workspaceStore.projectLoadingVisible">
-    <bg class="pageBackground" :scrollTop="backgroundScrollTop" />
-    <aside id="homeSidebar" class="homeSidebar" aria-label="首页侧栏">
+  <div class="home" :class="{ sidebarCollapsed, mobileNavOpen }" :inert="preparingProject || creating || opening || workspaceStore.projectLoadingVisible">
+    <header class="mobileBar"><strong>秀影</strong><button ref="menuToggle" type="button" aria-controls="homeSidebar" :aria-expanded="mobileNavOpen" @click="mobileNavOpen = !mobileNavOpen">{{ mobileNavOpen ? '收起菜单' : '导航菜单' }}</button></header>
+    <aside id="homeSidebar" class="homeSidebar" aria-label="首页侧栏" @keydown.esc="closeMobileNav">
       <div class="sidebarHeader">
         <div class="sidebarBrand">
           <el-image class="sidebarLogo" :src="logoUrl" fit="contain" alt="秀影" />
@@ -16,11 +16,6 @@
         <button v-for="section in homeSections" :key="section.id" class="sidebarItem" :class="{ active: activeSection === section.id }" type="button" :aria-current="activeSection === section.id ? 'page' : undefined" :aria-label="translate(section.label)" :title="translate(section.label)" @click="showSection(section.id)">
           <component :is="section.icon" :size="18" aria-hidden="true" />
           <span class="sidebarText">{{ translate(section.label) }}</span>
-        </button>
-        <button class="sidebarItem accountNavItem" type="button" aria-label="账户中心" title="账户中心" @click="openAccountCenter()">
-          <icon-wallet :size="18" aria-hidden="true" />
-          <span class="sidebarText">账户中心</span>
-          <span class="accountNavBadge">月度套餐</span>
         </button>
         <button v-if="currentUser?.role !== 'user'" class="sidebarItem" :class="{ active: activeSection === 'assets' }" type="button" :aria-current="activeSection === 'assets' ? 'page' : undefined" aria-label="素材库" title="素材库" @click="showSection('assets')">
           <icon-library-photo :size="18" aria-hidden="true" />
@@ -37,25 +32,30 @@
         </button>
       </nav>
       <div class="sidebarFooter">
+        <button class="sidebarItem accountEntry" :class="{ active: activeSection === 'account' }" type="button" :aria-current="activeSection === 'account' ? 'page' : undefined" aria-label="账户中心" title="账户中心" @click="openAccountCenter()">
+          <span class="accountIcon" aria-hidden="true"><icon-wallet :size="18" /></span>
+          <span class="sidebarText"><strong>账户中心</strong><small>余额 · 订阅 · 请求记录</small></span>
+        </button>
         <homeAccount :collapsed="sidebarCollapsed" @openSettings="settingsVisible = true" @openAccount="openAccountCenter" @openUpdate="settingsDialog?.openPanel('about')" @openDeviceLink="mobileConnectVisible = true" />
       </div>
     </aside>
-    <el-scrollbar v-show="activeSection !== 'assets'" ref="pageScroll" class="pageScroll" @scroll="backgroundScrollTop = $event.scrollTop">
+    <div v-if="activeSection === 'account'" class="accountPane"><router-view /></div>
+    <el-scrollbar v-show="activeSection !== 'assets' && activeSection !== 'account'" ref="pageScroll" class="pageScroll">
       <div class="pageBody">
         <el-main class="pageContent">
-          <homePage v-show="activeSection === 'home'" :disabled="creating || opening" :loading="creating" @create="createProject" @open="openProject" @showSection="showSection" />
-          <projectsPage v-show="activeSection === 'projects'" :disabled="creating || opening" :loading="creating || !!relocationPicker?.selecting" @create="createProject()" @open="openProject" />
-          <explorePage v-show="activeSection === 'explore'" :scrollElement="pageScroll?.wrapRef" />
+          <homePage v-if="visited.has('home')" v-show="activeSection === 'home'" :disabled="preparingProject || creating || opening" :loading="preparingProject || creating" @create="createProject" @open="openProject" @showSection="showSection" />
+          <projectsPage v-if="visited.has('projects')" v-show="activeSection === 'projects'" :disabled="creating || opening" :loading="creating || !!relocationPicker?.selecting" @create="createProject()" @open="openProject" />
+          <explorePage v-if="visited.has('explore')" v-show="activeSection === 'explore'" :scrollElement="pageScroll?.wrapRef" />
           <section v-if="!publicWeb && activeSection === 'pluginMarket'" class="marketPage" aria-labelledby="marketTitle">
             <h2 id="marketTitle">插件市场</h2>
             <pluginMarket />
           </section>
-          <trumanMapPage v-show="activeSection === 'trumanMap'" />
+          <trumanMapPage v-if="visited.has('trumanMap')" v-show="activeSection === 'trumanMap'" />
         </el-main>
       </div>
     </el-scrollbar>
     <!-- 素材库自带内部滚动，需要确定高度，所以与滚动区占同一格，而不放进滚动区。 -->
-    <assetsPage v-if="currentUser?.role !== 'user'" v-show="activeSection === 'assets'" :active="activeSection === 'assets'" />
+    <assetsPage v-if="visited.has('assets') && currentUser?.role !== 'user'" v-show="activeSection === 'assets'" :active="activeSection === 'assets'" />
     <settings ref="settingsDialog" v-model="settingsVisible" />
     <mobileConnect v-if="!publicWeb" v-model="mobileConnectVisible" />
     <workspacePicker ref="relocationPicker" hideTrigger />
@@ -65,8 +65,8 @@
 <script setup lang="ts">
 import { translate } from "@toonflow/i18n/vue";
 import axios from "axios";
-import { defineAsyncComponent, onUnmounted, provide, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, defineAsyncComponent, onUnmounted, provide, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox, type ScrollbarInstance } from "element-plus";
 import { IconHome, IconCompass, IconFolder, IconWallet } from "@tabler/icons-vue";
 import logoUrl from "@toonflow/assets/sottoLogo.png";
@@ -75,23 +75,36 @@ import { currentUser, publicWeb } from "@/stores/multiTenant";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { waitForControlValue } from "@/lib/mcpControl";
 import settings from "@/components/settings/index.vue";
-import bg from "./bg.vue";
 import workspacePicker from "./workspacePicker.vue";
 import homeAccount from "./homeAccount.vue";
-import homePage from "./pages/home/index.vue";
-import projectsPage from "./pages/projects/index.vue";
-import explorePage from "./pages/explore/index.vue";
-import assetsPage from "./pages/assets/index.vue";
-import trumanMapPage from "./pages/trumanMap/index.vue";
+const homePage = defineAsyncComponent(() => import("./pages/home/index.vue"));
+const projectsPage = defineAsyncComponent(() => import("./pages/projects/index.vue"));
+const explorePage = defineAsyncComponent(() => import("./pages/explore/index.vue"));
+const assetsPage = defineAsyncComponent(() => import("./pages/assets/index.vue"));
+const trumanMapPage = defineAsyncComponent(() => import("./pages/trumanMap/index.vue"));
 
 const settingsVisible = ref(false);
 const settingsDialog = ref<InstanceType<typeof settings>>();
 provide("openSettingsPanel", (id: string) => settingsDialog.value?.openPanel(id));
 const mobileConnectVisible = ref(false);
 const sidebarCollapsed = ref(false);
+const mobileNavOpen = ref(false);
+const menuToggle = ref<HTMLButtonElement>();
+function closeMobileNav() {
+  if (!mobileNavOpen.value) return;
+  mobileNavOpen.value = false;
+  menuToggle.value?.focus();
+}
 const pageScroll = ref<ScrollbarInstance>();
-const backgroundScrollTop = ref(0);
-const activeSection = ref("home");
+const route = useRoute();
+const homeSection = computed(() => {
+  const section = route.query.section;
+  if ((section === "assets" && currentUser.value?.role !== "user") || (section === "pluginMarket" && !publicWeb.value)) return section;
+  return section === "projects" || section === "explore" || section === "trumanMap" ? section : "home";
+});
+const activeSection = computed(() => route.meta.homeSection === "account" ? "account" : homeSection.value);
+const visited = ref(new Set<string>());
+watch(activeSection, section => visited.value.add(section), { immediate: true });
 const homeSections = [
   { id: "home", label: "首页", icon: IconHome },
   { id: "projects", label: "项目", icon: IconFolder },
@@ -104,6 +117,7 @@ const pageLifetime = new AbortController();
 const creating = ref(false);
 const opening = ref(false);
 const relocationPicker = ref<InstanceType<typeof workspacePicker>>();
+const preparingProject = ref(false);
 const workspaceStore = useWorkspaceStore();
 
 onUnmounted(() => {
@@ -118,17 +132,15 @@ watch([creating, opening], ([creating, opening]) => {
     workspaceStore.projectLoading = false;
   }
 }, { flush: "sync" });
-// 在设置里切换为子账号后素材库入口会隐藏，停留在素材库会让右侧空白。
-watch(() => currentUser.value?.role, role => {
-  if (role === "user" && activeSection.value === "assets") showSection("home");
-});
+watch(activeSection, () => { closeMobileNav(); pageScroll.value?.setScrollTop(0); }, { flush: "post" });
 
 function showSection(section: string) {
-  activeSection.value = section;
-  pageScroll.value?.setScrollTop(0);
+  closeMobileNav();
+  void router.push({ path: "/home", query: section === "home" ? {} : { section } });
 }
 
 function openAccountCenter() {
+  closeMobileNav();
   void router.push("/account");
 }
 
@@ -142,8 +154,8 @@ async function enterWorkspace() {
   await router.push("/workspace");
 }
 
-async function openProject(project: Project) {
-  if (creating.value || opening.value) return;
+async function openProject(project: Pick<Project, "directory" | "name">) {
+  if (preparingProject.value || creating.value || opening.value) return;
   opening.value = true;
   try {
     const directory = project.directory;
@@ -168,24 +180,33 @@ async function openProject(project: Project) {
 
 // 首页面板传入创作请求；项目面板不传，改为选择文件夹新建或打开。
 async function createProject(request?: NonNullable<typeof workspaceStore.pendingAgentMessage>) {
-  if (creating.value || opening.value) return;
+  if (preparingProject.value || creating.value || opening.value) return;
   const path = request ? request.directory : await relocationPicker.value?.chooseDirectory();
-  if (!path || creating.value || opening.value || pageLifetime.signal.aborted) return;
-  creating.value = true;
+  if (!path || preparingProject.value || creating.value || opening.value || pageLifetime.signal.aborted) return;
+  preparingProject.value = true;
   try {
-    const { directory, empty } = await useWorkspaceFiles(path).list();
-    if (request && !empty) return ElMessage.warning("该文件夹不为空，请重新选择空文件夹；已有项目请使用“新建项目”入口或点击项目列表打开。");
+    const { directory, empty } = await useWorkspaceFiles(path).list("", pageLifetime.signal);
+    if (request && !empty && workspaceStore.project?.directory !== directory && !workspaceStore.projectList.some(project => project.directory === directory)) {
+      const confirmed = await ElMessageBox.confirm(`“${directory}”中已有文件。要将它用作工作目录并发送这条消息吗？`, "使用已有目录", {
+        confirmButtonText: "使用并发送", cancelButtonText: "取消", type: "warning",
+      }).then(() => true, () => false);
+      if (!confirmed) return;
+    }
+    if (pageLifetime.signal.aborted) return;
+    creating.value = true;
     if (empty) await useWorkspaceFiles(directory).writeJson("画布1.json", { toonflowCanvas: true, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }, true);
     await workspaceStore.openProject(directory);
-    if (request && (request.prompt.trim() || request.attachments?.length)) {
+    if (request) {
       workspaceStore.pendingAgentMessage = { ...request, directory: workspaceStore.project!.directory };
     }
     await enterWorkspace();
   } catch (err) {
+    if (pageLifetime.signal.aborted) return;
     ElMessage.error(axios.isAxiosError<{ message?: string }>(err)
       ? err.response?.data.message || "无法打开或创建项目，请重试"
       : err instanceof Error ? err.message : "无法打开或创建项目，请重试");
   } finally {
+    preparingProject.value = false;
     creating.value = false;
   }
 }
@@ -203,20 +224,11 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
   height: 100dvh;
   overflow: hidden;
   color: var(--el-text-color-primary);
-  background: color-mix(in srgb, var(--el-bg-color) 96%, var(--el-text-color-primary));
+  background: var(--el-bg-color);
   transition: grid-template-columns var(--sidebarMotion) ease;
+  .mobileBar { display: none; }
 
   @media (prefers-reduced-motion: reduce) { transition: none; }
-
-  .pageBackground {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: var(--sidebarWidth);
-    width: calc(100% - var(--sidebarWidth));
-    transition: inset-inline-start var(--sidebarMotion) ease, width var(--sidebarMotion) ease;
-
-    @media (prefers-reduced-motion: reduce) { transition: none; }
-  }
 
   &.sidebarCollapsed {
     --sidebarWidth: 72px;
@@ -367,25 +379,42 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
       &.active { background: var(--el-fill-color-darker); color: var(--el-text-color-primary); font-weight: 500; }
     }
 
-    .accountNavItem {
-      position: relative;
-      margin-top: 8px;
-      border: 1px solid color-mix(in srgb, var(--el-color-primary) 22%, transparent);
-      background: color-mix(in srgb, var(--el-color-primary) 7%, transparent);
-
-      .accountNavBadge {
-        margin-inline-start: auto;
-        color: var(--el-color-primary);
-        font-size: 10px;
-        opacity: .8;
-      }
-    }
-
     .sidebarNav, .sidebarFooter { display: flex; flex-direction: column; gap: 4px; }
     .sidebarNav {
+      min-height: 0;
+      overflow-y: auto;
       .sidebarDivider { margin: 12px 8px; border: 0; border-top: 1px solid var(--el-border-color-lighter); }
     }
-    .sidebarFooter { margin-top: auto; padding-top: 24px; }
+    .sidebarFooter {
+      flex-shrink: 0;
+      margin-top: auto;
+      padding-top: 24px;
+
+      .accountEntry {
+        justify-content: center;
+        padding: 8px;
+        border: 1px solid var(--el-color-primary-light-7);
+        background: var(--el-color-primary-light-9);
+        color: var(--el-text-color-primary);
+
+        .accountIcon {
+          display: grid;
+          flex: 0 0 28px;
+          height: 28px;
+          place-items: center;
+          border-radius: var(--ui-radius);
+          background: var(--el-color-primary);
+          color: var(--el-color-white);
+        }
+        .sidebarText {
+          flex: 1;
+          strong, small { display: block; overflow: hidden; text-overflow: ellipsis; }
+          small { color: var(--el-text-color-regular); font-size: 12px; font-weight: 400; }
+        }
+        &:hover:not(:disabled) { background: var(--el-color-primary-light-8); }
+        &.active { border-color: var(--el-color-primary); background: var(--el-color-primary-light-8); }
+      }
+    }
 
     @media (prefers-reduced-motion: reduce) {
       --sidebarMotion: 0ms;
@@ -425,6 +454,15 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
     }
   }
 
+  .accountPane {
+    position: relative;
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    overflow: auto;
+    container-type: inline-size;
+  }
+
   .assetsPanel {
     position: relative;
     grid-column: 2;
@@ -456,6 +494,21 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
   }
 
   @media (max-width: 560px) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    .mobileBar {
+      display: flex; grid-area: 1 / 1; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--el-border-color-light);
+      button { min-height: 44px; border: 0; background: transparent; color: var(--el-color-primary); font: inherit; cursor: pointer; }
+    }
+    .homeSidebar { display: none; }
+    &.mobileNavOpen .homeSidebar {
+      display: flex; grid-area: 2 / 1; width: 100%; max-height: 58dvh; padding: 8px 16px; border: 0; border-bottom: 1px solid var(--el-border-color-light);
+      .sidebarHeader, .sidebarDivider { display: none; }
+      .sidebarNav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sidebarFooter { margin: 0; padding-top: 4px; }
+      .sidebarItem { gap: 8px; .sidebarText { max-width: none; opacity: 1; } }
+    }
+    .pageScroll, .assetsPanel, .accountPane { grid-area: 3 / 1; }
     .pageScroll .pageBody .pageContent { padding: 24px 16px 40px; }
     .assetsPanel { padding: 16px; }
     .homeSidebar .sidebarItem { min-height: 44px; }

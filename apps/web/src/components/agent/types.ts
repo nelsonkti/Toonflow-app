@@ -1,4 +1,4 @@
-import type { AgentToolCall, AgentStats, AgentContext, AgentSubAgent, AgentMention, AgentQueue, AgentMessageDelivery, AgentAutomationSource, AgentPlan, AgentGoal } from "@toonflow/server/agent/types";
+import type { AgentToolCall, AgentStats, AgentContext, AgentSubAgent, AgentMention, AgentQueue, AgentMessageDelivery, AgentAutomationSource, AgentPlan, AgentGoal, AgentMediaOutput } from "@toonflow/server/agent/types";
 
 export type AgentAttachment = { name: string; path: string; mimeType: string; file?: File };
 
@@ -18,6 +18,7 @@ export type AgentMessage = {
   content: string;
   attachments?: AgentAttachment[];
   mentions?: AgentMention[];
+  mediaOutput?: AgentMediaOutput;
   parts?: AgentMessagePart[];
   streaming?: boolean;
   error?: string;

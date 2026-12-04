@@ -34,7 +34,7 @@
               v-else
               :is="activePanel.component"
               v-bind="
-                ['account', 'pluginMarket', 'languageModel', 'mediaModel', 'personalization', 'deviceLink'].includes(activePanel.id) ? { visible } : {}
+                ['pluginMarket', 'languageModel', 'mediaModel', 'personalization', 'deviceLink'].includes(activePanel.id) ? { visible } : {}
               " />
           </keep-alive>
         </div>
@@ -46,6 +46,7 @@
 <script setup lang="ts">
 import { translate } from "@toonflow/i18n/vue";
 import { computed, defineAsyncComponent, shallowRef, watch } from "vue";
+import { useRouter } from "vue-router";
 import userAccount from "@toonflow/multi-tenant-user-web/account";
 import providerCostSettings from "./panels/mediaModel/providerCostSettings.vue";
 import { hasDesktopUpdate } from "@/stores/desktopUpdate";
@@ -67,8 +68,9 @@ import {
   IconUsersGroup,
 } from "@tabler/icons-vue";
 
+const router = useRouter();
 const allSettingsPanels = [
-  { id: "account", label: "秀影账户", icon: IconUserCircle, component: defineAsyncComponent(() => import("./panels/account/index.vue")) },
+  { id: "account", get label() { return translate("账号"); }, icon: IconUserCircle, component: userAccount },
   { id: "general", label: "通用设置", icon: IconSettings, component: defineAsyncComponent(() => import("./panels/general/index.vue")) },
   {
     id: "languageModel",
@@ -100,12 +102,13 @@ const allSettingsPanels = [
   { id: "multiTenant", label: "多租户能力", icon: IconUsersGroup, component: defineAsyncComponent(() => import("./panels/multiTenant/developmentNotice.vue")) },
   { id: "about", label: "关于", icon: IconInfoCircle, component: defineAsyncComponent(() => import("./panels/about/index.vue")) },
 ];
-const publicAccountPanel = { ...allSettingsPanels[0]!, get label() { return translate("账号"); } };
 const settingsPanels = computed(() => allSettingsPanels.filter(item => {
-  if (publicWeb.value && currentUser.value?.role === "user") return ["account", "general", "about"].includes(item.id);
+  if (!publicWeb.value && ["languageModel", "mediaModel"].includes(item.id)) return false;
+  if (item.id === "account") return publicWeb.value;
+  if (publicWeb.value && currentUser.value?.role === "user") return ["general", "about"].includes(item.id);
   if (publicWeb.value && ["multiTenant", "deviceLink", "mcp", "developer", "pluginMarket"].includes(item.id)) return false;
   return !multiTenantEnabled.value || !["languageModel", "mediaModel", "developer"].includes(item.id);
-}).map(item => publicWeb.value && item.id === "account" ? publicAccountPanel : item));
+}));
 const activePanel = shallowRef(settingsPanels.value[0]!);
 const visible = defineModel<boolean>({ default: false });
 
@@ -116,6 +119,11 @@ watch(settingsPanels, panels => {
 function loggedOut() { window.location.reload(); }
 
 function openPanel(id: string) {
+  if (id === "account" && !publicWeb.value) {
+    visible.value = false;
+    void router.push({ name: "accountOverview" });
+    return true;
+  }
   const panel = settingsPanels.value.find(item => item.id === id);
   if (!panel) return false;
   activePanel.value = panel;

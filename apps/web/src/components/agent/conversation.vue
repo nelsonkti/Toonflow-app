@@ -46,6 +46,7 @@
       v-show="!reviewQuestion"
       ref="input"
       v-model:selectedModel="selectedModel"
+      v-model:mediaOutput="mediaOutput"
       v-model:reasoningEffort="reasoningEffort"
       v-model:editingId="editingId"
       v-model:voiceActive="voiceActive"
@@ -73,13 +74,14 @@
 
 <script setup lang="ts">
 import { locale, translate } from "@toonflow/i18n/vue";
-import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, toRaw, watch } from "vue";
 import axios from "axios";
 import { IconCornerDownRight, IconListDetails, IconLoader2, IconPencil, IconTrash } from "@tabler/icons-vue";
 import { ElMessage } from "element-plus";
 import { getReadableFileExtension, getReadableFileMimeType } from "@toonflow/server/documentFormats";
 import { useNodeModelSelection } from "@toonflow/nodes-scaffold/nodeAi";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
+import { creativeModels } from "@/stores/sottoCatalog";
 import http from "@/lib/http";
 import { onAgentStopped, stopAgent } from "@/lib/agentControl";
 import { writeClipboardText } from "@/lib/clipboard";
@@ -146,7 +148,8 @@ let lastSessionRunId = runId;
 const pendingRunIds = new Set<string>();
 let connected = false;
 let receivingForwardedStream = false;
-const pendingMessage = props.initialSession?.parentFile ? undefined : workspaceStore.pendingAgentMessage;
+const pendingMessage = !props.initialSession && workspaceStore.pendingAgentMessage?.directory === directory ? workspaceStore.pendingAgentMessage : undefined;
+const mediaOutput = ref(structuredClone(toRaw(pendingMessage?.mediaOutput ?? props.initialSession?.messages.findLast(item => item.role === "user")?.mediaOutput)));
 const selectedModel = ref(pendingMessage?.model ?? (props.initialSession?.providerId && props.initialSession.modelId
   ? JSON.stringify([props.initialSession.providerId, props.initialSession.modelId]) : props.initialModel ?? ""));
 const reasoningEffort = ref(pendingMessage?.reasoningEffort ?? props.initialSession?.thinkingLevel ?? "");
@@ -683,7 +686,8 @@ async function sendMessage(source?: AgentMessage, command?: { prompt: string; go
   const instance = input.value;
   const draft = command?.preserveDraft ? undefined : instance?.getDraft();
   const editing = source && editingId.value === source.id;
-  const prompt = (command?.prompt ?? (source && !editing ? source.content : (draft?.prompt ?? ""))).trim();
+  const prompt = (command?.prompt ?? (source && !editing ? source.content : draft?.prompt ?? "")).trim();
+  const output = command ? undefined : structuredClone(toRaw(source && !editing ? source.mediaOutput : mediaOutput.value));
   const attachments = reactive((source && !editing ? source.attachments ?? [] : draft?.attachments ?? []).map(item => ({ ...item })));
   const mentionedIds = source && !editing ? (source.mentions ?? []).filter(mention => prompt.includes(`{{mention:${mention.id}}}`)).map(mention => mention.id)
     : draft?.mentionedIds ?? [];
@@ -705,13 +709,17 @@ async function sendMessage(source?: AgentMessage, command?: { prompt: string; go
   const initialSessionRunId = lastSessionRunId;
   const isSuperseded = () => lastSessionRunId !== initialSessionRunId && lastSessionRunId !== requestRunId;
   const canvasContext = createCanvasContext?.();
+  if (output && !canvasContext?.id) return ElMessage.warning("请先打开画布，再发送媒体创作请求");
+  if (output && !creativeModels.value.some(item => item.id === output.modelId && item.type === output.type)) {
+    return ElMessage.warning("所选创作模型暂不可用，请检查模型目录或重新选择");
+  }
   controller = requestController;
   if (!remoteRunning.value) runId = requestRunId;
   connected = false;
   busy.value = true;
   compacting.value = false;
   const reply = reactive<AgentMessage>({ id: crypto.randomUUID(), role: "assistant", content: "", parts: [], streaming: true });
-  const userMessage = reactive<AgentMessage>({ id: crypto.randomUUID(), role: "user", content: prompt, attachments, mentions });
+  const userMessage = reactive<AgentMessage>({ id: crypto.randomUUID(), role: "user", content: prompt, attachments, mentions, mediaOutput: output });
   let ownsStream = !remoteRunning.value;
   let forwarded = false;
   if (!source) {
@@ -746,7 +754,7 @@ async function sendMessage(source?: AgentMessage, command?: { prompt: string; go
     const response = await fetch("/api/agent", {
       method: "POST",
       headers: { "Accept-Language": locale.value, "Content-Type": "application/json", "x-toonflow-workspace": "1" },
-      body: JSON.stringify({ prompt, mentions, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, sessionFile: props.sessionFile, resendFrom, goalStart: command?.goalStart, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools } : undefined }),
+      body: JSON.stringify({ prompt, mentions, mediaOutput: output, attachments: attachments.map(({ name, path, mimeType }) => ({ name, path, mimeType })), directory, runId: requestRunId, providerId: currentModel.providerId, modelId: currentModel.modelId, thinkingLevel: reasoningEffort.value || undefined, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, sessionFile: props.sessionFile, resendFrom, goalStart: command?.goalStart, canvas: canvasContext ? { id: canvasContext.id, tools: canvasContext.tools } : undefined }),
       signal: requestController.signal,
     });
     connected = response.ok;
@@ -756,7 +764,7 @@ async function sendMessage(source?: AgentMessage, command?: { prompt: string; go
           const existing = messages.value.find(message => message.role === "user"
             && (message.entryId === event.id || (event.queueId && message.queueId === event.queueId)));
           const message: AgentMessage = existing ?? (!accepted && !event.queueId ? userMessage : { id: event.id, role: "user", content: event.content ?? "" });
-          Object.assign(message, { entryId: event.id, queueId: event.queueId ?? message.queueId, content: event.content ?? message.content, attachments: event.attachments, mentions: event.mentions, delivery: event.delivery });
+          Object.assign(message, { entryId: event.id, queueId: event.queueId ?? message.queueId, content: event.content ?? message.content, attachments: event.attachments, mentions: event.mentions, mediaOutput: event.mediaOutput, delivery: event.delivery });
           if (!existing && message !== userMessage) messages.value.push(message);
           if (message === userMessage) {
             if (!accepted) { reply.replyTo = event.id; reply.delivery = event.delivery; }
@@ -927,9 +935,14 @@ async function sendMessage(source?: AgentMessage, command?: { prompt: string; go
 }
 
 watch(() => !props.initialSession?.parentFile && props.active && !locked.value && !!input.value && !!createCanvasContext?.()
-  && (!(busy.value || remoteRunning.value) || !workspaceStore.pendingAgentMessage?.attachments?.length) ? workspaceStore.pendingAgentMessage : null, async message => {
+  && (!workspaceStore.pendingAgentMessage?.mediaOutput || !!createCanvasContext?.()?.id)
+  && !busy.value && !remoteRunning.value ? workspaceStore.pendingAgentMessage : null, async message => {
   const instance = input.value;
   if (!message || !instance || message.directory !== directory) return;
+  selectedModel.value = message.model || selectedModel.value;
+  reasoningEffort.value = message.reasoningEffort;
+  mediaOutput.value = structuredClone(toRaw(message.mediaOutput));
+  if (!message.prompt && !message.attachments?.length) { workspaceStore.pendingAgentMessage = null; return; }
   const filled = await instance.fillPrompt(message.prompt, message.attachments ?? []);
   if (!filled || input.value !== instance || !props.active || workspaceStore.pendingAgentMessage !== message) return;
   workspaceStore.pendingAgentMessage = null;

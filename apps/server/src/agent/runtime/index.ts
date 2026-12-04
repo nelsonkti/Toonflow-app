@@ -13,6 +13,7 @@ import { readAiReferences, referenceContent } from "@/utils/ai";
 import { createAgentTools } from "@/agent/tools";
 import { createAgentResources } from "@/agent/runtime/resources";
 import { replyLanguageInstruction } from "@/agent/runtime/prompt";
+import { mediaInstruction, type AgentMediaOutput } from "./mediaOutput";
 import { createPlanTool, planInstructions, readAgentPlan } from "@/agent/runtime/plan";
 import { beginGoalRound, createGoalTools, finishGoalRun, readAgentGoal } from "@/agent/runtime/goal";
 import { createAgentModel, getAgentModelConfiguration } from "@/agent/runtime/model";
@@ -42,6 +43,7 @@ type AgentOptions = {
   operation?: "compact";
   attachments?: z.infer<typeof agentAttachmentsSchema>;
   mentions?: AgentMention[];
+  mediaOutput?: AgentMediaOutput;
   cwd: string;
   providerId: string;
   modelId: string;
@@ -67,6 +69,7 @@ export async function run(
     operation,
     attachments = [],
     mentions = [],
+    mediaOutput,
     cwd,
     providerId,
     modelId,
@@ -133,7 +136,7 @@ export async function run(
     if (resendFrom) throw Object.assign(new Error("Agent 运行时不能重发历史消息"), { status: 409 });
     if (active.session?.isCompacting) throw Object.assign(new Error("正在压缩上下文，请稍后排队或引导"), { status: 409 });
     if (!active.session?.isStreaming) throw Object.assign(new Error("Agent 正在准备或结束回复，请稍后发送"), { status: 409 });
-    if (attachments.length || mentions.length) throw Object.assign(new Error("排队和引导仅支持文字，请等当前回复结束后发送附件或提及"), { status: 400 });
+    if (attachments.length || mentions.length || mediaOutput) throw Object.assign(new Error("排队和引导仅支持文字，请等当前回复结束后发送"), { status: 400 });
     const mode = streamingBehavior ?? "steer";
     const before = active.session.agent.getQueuedMessages();
     const previousMessages = new Set([...before.steering, ...before.followUp]);
@@ -196,6 +199,9 @@ export async function run(
     unregister = registerAgentSession(history.getSessionFile()!, active);
     if (!runId) unregisterRun = registerAgentRun({ runId: active.runId, directory: Promise.resolve(cwd), abort: active.abort, finished: finished.promise });
     const tools = operation ? [] : await createAgentTools(cwd, canvas, question);
+    if (mediaOutput && !["addNode", "getNodeTools", "nodeTools"].every(name => tools.some(tool => tool.name === name))) {
+      throw new Error("当前对话缺少画布操作工具，请启用画布工具后重新发送，或在画布上手动添加生成节点");
+    }
     if (!operation) {
       if (isMemoryEnabled()) {
         const memoryTool = createMemoryTool();
@@ -281,7 +287,7 @@ export async function run(
     let messageIndex = 0;
     configureAgentRequests(session, undefined, signal, replyTo => send({ type: "retry", blockPrefix: `${messageIndex}:`, replyTo }));
     const delivery = configureAgentDelivery(session, peerMessage ? undefined : {
-      content: prompt.trim(), attachments, mentions, delivery: originalMessage?.delivery, automation,
+      content: prompt.trim(), attachments, mentions, mediaOutput, delivery: originalMessage?.delivery, automation,
     }, peerMessage?.id);
     active.forgetQueuedMessage = delivery.forgetQueuedMessage;
     active.session = session;
@@ -379,7 +385,7 @@ export async function run(
       userMessageId = entry.id;
       const firstMessage = !messageAccepted;
       messageAccepted = true;
-      if (firstMessage && (automation || attachments.length || mentions.length || prompt.trimStart().startsWith("/skill:"))
+      if (firstMessage && (automation || mediaOutput || attachments.length || mentions.length || prompt.trimStart().startsWith("/skill:"))
         && !history.getSessionName() && history.getBranch().filter((item) => item.type === "message" && item.message.role === "user").length === 1) {
         history.appendSessionInfo((automation?.name || prompt.trim().replace(/\{\{mention:([^{}]+)\}\}/g, (text, id: string) => {
           const mention = mentions.find(item => item.id === id);
@@ -389,7 +395,7 @@ export async function run(
       const original = getAgentUserMessage(history, entry.id);
       if (active.goalRound && original?.delivery?.mode === "followUp") active.goalRound.handlingFollowUp = true;
       const content = entry.type === "message" && entry.message.role === "user" ? entry.message.content : "";
-      send({ type: "userMessage", id: entry.id, queueId: original?.queueId, content: original?.content ?? (typeof content === "string" ? content : getToolResultText(content)), attachments: original?.attachments, mentions: original?.mentions, delivery: original?.delivery, automation: original?.automation });
+      send({ type: "userMessage", id: entry.id, queueId: original?.queueId, content: original?.content ?? (typeof content === "string" ? content : getToolResultText(content)), attachments: original?.attachments, mentions: original?.mentions, mediaOutput: original?.mediaOutput, delivery: original?.delivery, automation: original?.automation });
     }
     session.agent.subscribe(event => {
       if (event.type === "message_end" && event.message.role === "user") sendUserMessage();
@@ -572,7 +578,8 @@ export async function run(
           if (compactionError || modelError) break;
         }
       } else {
-        await session.prompt(content.replace(/^(\/skill:\S+)\s+/, "$1 "));
+        const request = mediaOutput ? `${content}\n\n${mediaInstruction(mediaOutput)}` : content;
+        await session.prompt(request.replace(/^(\/skill:\S+)\s+/, "$1 "));
       }
       signal?.throwIfAborted();
       if (compactionError) throw new Error(compactionError);

@@ -81,6 +81,7 @@
           {{ selectedMode === "startFrameOptional" ? "仅一张图片时作为尾帧；两张图片按顺序作为首帧、尾帧" : "图片引用按顺序作为首帧、尾帧" }}
         </div>
         <promptInput v-if="!data.retake || (sourceFile && trackClips.length)" v-model="editorModel" :text="data.retake ? combinedPromptText : data.prompt" @update:text="value => { if (!data.retake) data.prompt = value; }" :references="promptReferences" :materials="materialMentions" :selectMaterial="selectMaterialReference" :selectAsset="selectAssetReference" expandable />
+        <p v-if="!generating && !pendingRecovery && ((!data.retake && !generationPrompt) || !selectedModel)" class="generationHint">{{ !data.retake && !generationPrompt ? '请输入提示词' : '请选择视频模型' }}</p>
         <div class="promptFooter">
           <modelSelect
             :empty="!models.length"
@@ -124,9 +125,7 @@
               class="sendButton"
               :icon="running ? IconPlayerStop : IconArrowUp"
               :disabled="costBlocked || actions?.processing || cancelling || deleting || uploading || (!generating && !pendingRecovery && (!selectedModel || (data.retake ? !retakeReady : !generationPrompt)))"
-              :title="running ? '停止生成' : pendingRecovery ? '复查任务' : data.retake ? '重拍所选片段' : '生成视频'"
-              :aria-label="running ? '停止生成' : pendingRecovery ? '复查任务' : data.retake ? '重拍所选片段' : '生成视频'"
-              @click="running ? generationState.cancel().catch(error => showNodeError(error, '停止生成失败')) : startGeneration().catch((error) => showNodeError(error, '视频生成失败'))" />
+              @click="running ? generationState.cancel().catch(error => showNodeError(error, '停止生成失败')) : startGeneration().catch((error) => showNodeError(error, '视频生成失败'))">{{ running ? '停止生成' : pendingRecovery ? '复查上次任务' : data.retake ? '重拍所选片段' : '生成视频' }}</el-button>
           </div>
         </div>
       </el-card>
@@ -1032,8 +1031,10 @@ nodeTools.register({
     font-size: 12px;
   }
 
+  .generationHint { color: var(--el-text-color-regular); font-size: 12px; margin: 4px 0; }
   .promptFooter {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-start;
     gap: 12px;
@@ -1057,10 +1058,9 @@ nodeTools.register({
       margin-left: auto;
 
       .sendButton {
-        width: 32px;
         height: 32px;
         margin-left: 0;
-        padding: 0;
+        padding-inline: 10px;
         --el-button-bg-color: var(--el-text-color-primary);
         --el-button-border-color: transparent;
         --el-button-text-color: var(--el-bg-color);

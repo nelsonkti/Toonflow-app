@@ -1,5 +1,5 @@
 <template>
-  <sottoBillingPanel :visible="true" />
+  <sottoBillingPanel />
 </template>
 
 <script setup lang="ts">

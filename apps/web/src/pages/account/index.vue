@@ -1,48 +1,34 @@
 <template>
   <main class="accountPage">
-    <header class="accountHeader">
-      <button class="brandButton" type="button" aria-label="返回首页" @click="goHome">
-        <span class="brandMark"><img :src="logoUrl" alt="" /></span>
-        <span class="brandCopy"><strong>秀影</strong><small>AI 创作工作台 · XiuYing</small></span>
-      </button>
-      <div class="headerActions"><span class="secureLabel"><icon-shield-check :size="16" aria-hidden="true" /> 安全账户中心</span><el-button type="primary" plain @click="goHome">返回工作台</el-button></div>
+    <header>
+      <h1>账户中心</h1>
+      <p>查看创作点余额，购买月付套餐或加量包，也可以单独核对订单和模型调用记录。</p>
     </header>
-    <section class="accountHero"><div class="heroCopy"><span class="eyebrow">秀影 / ACCOUNT</span><h1>把创作资源，留给真正重要的镜头。</h1><p>在一个清晰的空间里管理账户、月度套餐、支付和每一次 AI 创作消耗。</p><div class="heroMeta"><span><icon-sparkles :size="15" aria-hidden="true" /> 生成任务实时同步</span><span><icon-lock :size="15" aria-hidden="true" /> 支付结果以服务端为准</span></div></div><div class="heroOrb" aria-hidden="true"><span class="orbRing ringOne" /><span class="orbRing ringTwo" /><span class="orbCore"><img :src="logoUrl" alt="" /></span><span class="orbLabel labelTop">CREATE</span><span class="orbLabel labelBottom">CREDITS</span></div></section>
-    <section class="accountLayout">
-      <aside class="accountNav" aria-label="账户中心导航">
-        <div class="navIntro"><span class="navKicker">管理中心</span><strong>账户与商业化</strong><p>从月度额度到消费明细，随时掌握创作预算。</p></div>
-        <router-link v-for="item in accountSections" :key="item.routeName" class="navItem" :class="{ active: route.name === item.routeName }" :to="item.to"><component :is="item.icon" :size="18" aria-hidden="true" /><span><strong>{{ item.label }}</strong><small>{{ item.description }}</small></span><icon-chevron-right :size="16" aria-hidden="true" /></router-link>
-        <div class="navNote"><icon-info-circle :size="17" aria-hidden="true" /><span>套餐开通后直接获得模型调用权限，支付结果以服务端订单为准。</span></div>
-      </aside>
-      <section class="accountContent" aria-label="账户详情"><div class="contentHeading"><div><span class="sectionKicker">{{ currentSection.kicker }}</span><h2>{{ currentSection.title }}</h2><p>{{ currentSection.detail }}</p></div><span class="statusPill"><span class="statusDot" /> 数据实时同步</span></div><div class="accountPanelShell"><router-view /></div></section>
-    </section>
-    <footer class="accountFooter"><span>© {{ new Date().getFullYear() }} 秀影</span><span>创作、预算与结果，都应该清清楚楚。</span></footer>
+    <sottoBillingPanel :section="section" @selectSection="next => router.push(`/account/${next}`)" />
   </main>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { IconChartBar, IconChevronRight, IconCreditCard, IconFileInvoice, IconInfoCircle, IconLock, IconShieldCheck, IconSparkles } from "@tabler/icons-vue";
-import logoUrl from "@toonflow/assets/sottoLogo.png";
+import { useRouter } from "vue-router";
+import type { AccountSection } from "@/lib/sottoBilling";
+import sottoBillingPanel from "@/components/settings/panels/account/sottoBillingPanel.vue";
 
-const route = useRoute();
+defineProps<{ section: AccountSection }>();
 const router = useRouter();
-const accountSections = [
-  { routeName: "accountOverview", to: "/account/overview", label: "账户总览", description: "连接状态与用量概览", kicker: "OVERVIEW", title: "你的创作预算，总有迹可循", detail: "查看扫码登录状态、API Key 额度、订阅权益与可用模型。", icon: IconChartBar },
-  { routeName: "accountWallet", to: "/account/wallet", label: "月度套餐", description: "套餐、支付与订单", kicker: "MONTHLY ACCESS", title: "为下一段故事开通模型额度", detail: "购买月度套餐后直接调用可用模型，支付状态会自动同步。", icon: IconCreditCard },
-  { routeName: "accountUsage", to: "/account/usage", label: "消费明细", description: "查看模型调用记录", kicker: "USAGE", title: "每一次调用都清清楚楚", detail: "按时间查看模型、创作点和 Token 消耗，数据来自 new-api 服务端。", icon: IconFileInvoice },
-];
-const currentSection = computed(() => accountSections.find(item => item.routeName === route.name) ?? accountSections[0]!);
-
-function goHome() { void router.push("/home"); }
 </script>
 
 <style lang="scss" scoped>
-.accountPage { color-scheme: light; --accountInk: var(--toonflow-ink); --accountMuted: var(--toonflow-muted); --accountLine: var(--toonflow-border); --accountAccent: var(--toonflow-brand); --accountAccentDark: var(--toonflow-action); min-height: 100dvh; padding: 0 clamp(18px, 4vw, 64px) 32px; color: var(--accountInk); background: var(--toonflow-page); background-image: radial-gradient(circle at 82% 5%, rgba(22, 197, 200, .14), transparent 28rem), linear-gradient(135deg, #fff 0%, #f2fbfc 100%); }
-.accountHeader, .accountFooter { display: flex; align-items: center; justify-content: space-between; gap: 20px; max-width: 1280px; margin: 0 auto; }.accountHeader { min-height: 82px; }.brandButton { display: inline-flex; align-items: center; gap: 12px; padding: 0; border: 0; color: inherit; background: none; cursor: pointer; text-align: left; }.brandMark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: var(--accountInk); box-shadow: 0 8px 20px rgba(23, 32, 51, .14); }.brandMark img { width: 25px; height: 25px; filter: invert(1); }.brandCopy { display: grid; gap: 2px; }.brandCopy strong { font-size: 15px; }.brandCopy small { color: var(--accountMuted); font-size: 11px; }.headerActions { display: flex; align-items: center; gap: 14px; }.secureLabel { display: inline-flex; align-items: center; gap: 6px; color: var(--accountMuted); font-size: 12px; }
-.accountHero { display: flex; align-items: center; justify-content: space-between; gap: 30px; max-width: 1280px; min-height: 250px; margin: 0 auto; padding: 40px 0 48px; }.heroCopy { max-width: 700px; }.eyebrow, .navKicker, .sectionKicker { color: var(--accountAccent); font-size: 11px; font-weight: 800; letter-spacing: .16em; }.heroCopy h1 { margin: 14px 0 12px; font-size: clamp(36px, 5vw, 58px); line-height: 1.05; letter-spacing: -.055em; }.heroCopy p { max-width: 620px; margin: 0; color: var(--accountMuted); font-size: 15px; line-height: 1.7; }.heroMeta { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 20px; color: var(--accountMuted); font-size: 12px; }.heroMeta span { display: inline-flex; align-items: center; gap: 6px; }.heroOrb { position: relative; width: 190px; height: 190px; flex: 0 0 auto; }.orbRing { position: absolute; inset: 10%; border: 1px solid rgba(22, 197, 200, .3); border-radius: 50%; transform: rotate(25deg) scaleX(.55); }.ringOne { transform: rotate(25deg) scaleX(.55); }.ringTwo { inset: 2%; border-color: rgba(14, 116, 144, .18); transform: rotate(-25deg) scaleX(.55); }.orbCore { position: absolute; inset: 28%; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(145deg, var(--accountAccent), #7ee7e7); box-shadow: 0 20px 48px rgba(14, 116, 144, .28); }.orbCore img { width: 52px; height: 52px; filter: invert(1); }.orbLabel { position: absolute; color: var(--accountAccentDark); font-size: 10px; font-weight: 800; letter-spacing: .16em; }.labelTop { top: 10px; right: 18px; }.labelBottom { bottom: 18px; left: 10px; }
-.accountLayout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 28px; max-width: 1280px; margin: 0 auto; }.accountNav, .accountContent { min-width: 0; border: 1px solid var(--accountLine); border-radius: 22px; background: rgba(255, 255, 255, .9); box-shadow: 0 14px 50px rgba(31, 36, 48, .06); backdrop-filter: blur(14px); }.accountNav { display: flex; flex-direction: column; gap: 8px; padding: 18px; }.navIntro { padding: 12px 10px 18px; border-bottom: 1px solid var(--accountLine); }.navIntro strong { display: block; margin-top: 7px; font-size: 16px; }.navIntro p { margin: 8px 0 0; color: var(--accountMuted); font-size: 12px; line-height: 1.6; }.navItem { display: grid; grid-template-columns: 24px minmax(0, 1fr) 16px; align-items: center; gap: 10px; width: 100%; padding: 12px 10px; border: 1px solid transparent; border-radius: 14px; color: var(--accountMuted); background: transparent; text-align: left; text-decoration: none; cursor: pointer; transition: .18s ease; }.navItem:hover { color: var(--accountInk); background: rgba(22, 197, 200, .08); }.navItem.active { color: var(--accountAccentDark); border-color: rgba(14, 116, 144, .24); background: rgba(22, 197, 200, .12); }.navItem span { display: grid; gap: 3px; min-width: 0; }.navItem strong { color: inherit; font-size: 13px; }.navItem small { overflow: hidden; color: var(--accountMuted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }.navItem > svg:last-child { opacity: .55; }.navNote { display: flex; gap: 8px; margin-top: auto; padding: 12px 10px 4px; color: var(--accountMuted); font-size: 11px; line-height: 1.55; }.accountContent { padding: clamp(18px, 3vw, 34px); }.contentHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }.contentHeading h2 { margin: 8px 0 7px; font-size: clamp(22px, 3vw, 32px); letter-spacing: -.04em; }.contentHeading p { margin: 0; color: var(--accountMuted); font-size: 13px; line-height: 1.6; }.statusPill { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; padding: 7px 10px; border-radius: 999px; color: #3b8062; background: #eaf8f1; font-size: 11px; }.statusDot { width: 6px; height: 6px; border-radius: 50%; background: #36aa76; }.accountPanelShell { min-width: 0; padding: 6px; border: 1px solid var(--accountLine); border-radius: 18px; background: rgba(255, 255, 255, .78); }.accountPanelShell :deep(.sottoBilling) { padding: 4px; }.accountPanelShell :deep(.el-table) { --el-table-tr-bg-color: #fff; --el-table-header-bg-color: var(--toonflow-page); --el-table-row-hover-bg-color: #ecfeff; --el-table-text-color: #3e4a63; --el-table-header-text-color: #5d6880; --el-table-border-color: #e8ebf2; }.accountFooter { padding-top: 22px; color: var(--accountMuted); font-size: 11px; }
-@media (max-width: 840px) { .accountHero { min-height: 0; padding-top: 30px; }.heroOrb { width: 150px; height: 150px; }.orbCore img { width: 38px; height: 38px; }.accountLayout { grid-template-columns: 1fr; }.accountNav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }.navIntro, .navNote { grid-column: 1 / -1; }.navNote { margin-top: 4px; } }
-@media (max-width: 600px) { .accountPage { padding-inline: 14px; }.accountHeader { min-height: 70px; }.secureLabel { display: none; }.headerActions .el-button { padding-inline: 12px; }.accountHero { display: block; padding: 30px 0 22px; }.heroCopy h1 { font-size: 36px; }.heroCopy p { font-size: 14px; }.heroMeta { gap: 9px; }.heroOrb { display: none; }.accountNav { grid-template-columns: 1fr; padding: 12px; border-radius: 18px; }.accountContent { padding: 16px 12px; border-radius: 18px; }.contentHeading { display: block; }.statusPill { margin-top: 14px; }.accountFooter { display: grid; gap: 6px; } }
+.accountPage {
+  width: min(100%, 1120px);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: clamp(20px, 4vw, 48px);
+  color: var(--el-text-color-primary);
+
+  header {
+    margin-bottom: 20px;
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 32px); }
+    p { margin: 8px 0 0; color: var(--el-text-color-regular); line-height: 1.5; }
+  }
+}
 </style>

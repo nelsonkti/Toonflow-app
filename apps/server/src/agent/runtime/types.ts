@@ -1,5 +1,7 @@
 import type { CanvasToolCall, QuestionRequest, ToolCall } from "@toonflow/tools-scaffold/runtime";
 import type { ThinkingLevel } from "../../lib/modelReasoning";
+import type { AgentMediaOutput } from "./mediaOutput";
+export type { AgentMediaOutput } from "./mediaOutput";
 export type AgentSchedule =
   | { kind: "once"; at: number }
   | { kind: "interval"; everySeconds: number }
@@ -97,7 +99,7 @@ export type AgentEvent =
   | ({ type: "question"; callId: string; toolCallId: string } & QuestionRequest)
   | { type: "error"; message: string }
   | { type: "session"; file: string; runId: string }
-  | { type: "userMessage"; id: string; queueId?: string; content?: string; attachments?: { name: string; path: string; mimeType: string }[]; mentions?: AgentMention[]; delivery?: AgentMessageDelivery; automation?: AgentAutomationSource }
+  | { type: "userMessage"; id: string; queueId?: string; content?: string; attachments?: { name: string; path: string; mimeType: string }[]; mentions?: AgentMention[]; mediaOutput?: AgentMediaOutput; delivery?: AgentMessageDelivery; automation?: AgentAutomationSource }
   | { type: "subAgent"; agent: AgentSubAgent }
   | { type: "subAgentEvent"; file: string; runId: string; event: AgentEvent }
   | { type: "report"; parentFile: string; file: string; name: string; content: string; id: string }

@@ -8,6 +8,7 @@ import type { AgentAutomationSource, AgentCommand, AgentEvent, AgentMention, Age
 import { readAgentPlan, setAgentPlan } from "@/agent/runtime/plan";
 import { applyGoalCommand, readAgentGoal } from "@/agent/runtime/goal";
 import { agentMentionsSchema } from "@/agent/runtime/mentions";
+import { mediaOutputSchema, type AgentMediaOutput } from "./mediaOutput";
 import conf from "@/utils/conf";
 import { providerSchema, getModelLimits, getConfiguredProviders } from "@/utils/ai";
 import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
@@ -29,6 +30,7 @@ export const agentAttachmentsSchema = z
 
 export const agentUserMessageSchema = z.object({
   messageId: z.string(), content: z.string(), attachments: agentAttachmentsSchema, mentions: agentMentionsSchema.optional(),
+  mediaOutput: mediaOutputSchema.optional(),
   queueId: z.uuid().optional(),
   delivery: z.object({ mode: z.enum(["steer", "followUp"]), taskMessageId: z.string().min(1) }).optional(),
   automation: z.strictObject({ taskId: z.uuid(), runId: z.uuid(), name: z.string().min(1).max(120) }).optional(),
@@ -72,6 +74,7 @@ type SessionMessage = {
   attachments?: z.infer<typeof agentAttachmentsSchema>; report?: { file: string; name: string };
   agentMessage?: Omit<AgentPeerMessage, "id" | "content">;
   mentions?: AgentMention[];
+  mediaOutput?: AgentMediaOutput;
   delivery?: AgentMessageDelivery;
   automation?: AgentAutomationSource;
   parts: ({ id: string; type: "text" | "thinking"; content: string; collapsed?: boolean } | { id: string; type: "tool"; tool: AgentToolCall })[];
@@ -593,6 +596,7 @@ export async function getAgentSession(cwd: string, path: string) {
         error,
         attachments,
         mentions: attachmentMessage?.mentions,
+        mediaOutput: attachmentMessage?.mediaOutput,
         automation: attachmentMessage?.automation,
         queueId: attachmentMessage?.queueId,
         delivery,

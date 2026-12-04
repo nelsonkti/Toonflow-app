@@ -35,8 +35,9 @@ watch([visible, () => props.directory], async ([visible, directory], _previous, 
   let release = () => {};
   onCleanup(() => { controller.abort(); release(); });
   const files = useWorkspaceFiles(directory);
-  const directories = ["assets"];
   try {
+    const root = await files.list("", controller.signal);
+    const directories = root.entries.filter(entry => entry.type === "directory" && entry.name === "assets").map(entry => entry.path);
     // ACT: 按目录层级和文件名查找首图，找到即停止；封面仍读取原图，大图优化可改用服务端缩略图。
     for (let index = 0; index < directories.length && !controller.signal.aborted; index++) {
       const { entries } = await files.list(directories[index]!, controller.signal).catch(() => ({ entries: [] }));

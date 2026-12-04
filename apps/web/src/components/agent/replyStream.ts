@@ -180,9 +180,10 @@ export function createConversationStream(messages: Ref<AgentMessage[]>) {
         existing.attachments = event.attachments ?? existing.attachments;
         existing.error = undefined;
         existing.mentions = event.mentions;
+        existing.mediaOutput = event.mediaOutput;
         existing.delivery = event.delivery;
         existing.automation = event.automation;
-      } else messages.value.push({ id: event.id, entryId: event.id, queueId: event.queueId, role: "user", content: event.content ?? "", attachments: event.attachments, mentions: event.mentions, delivery: event.delivery, automation: event.automation });
+      } else messages.value.push({ id: event.id, entryId: event.id, queueId: event.queueId, role: "user", content: event.content ?? "", attachments: event.attachments, mentions: event.mentions, mediaOutput: event.mediaOutput, delivery: event.delivery, automation: event.automation });
       ensureReply(event.id);
       reply!.delivery = event.delivery;
     } else if (["text", "thinking", "tool", "question", "retry"].includes(event.type)) {

@@ -7,7 +7,7 @@ type MobileConnection = { mode: "local" | "remote"; name?: string; url?: string;
 
 export const mobileConnection = ref<MobileConnection>({ mode: actualPlatform.isRemoteConnection ? "remote" : "local" });
 export const deviceHubEnabled = ref(false);
-export const deviceConnectionSupported = ref(true);
+export const deviceConnectionSupported = actualPlatform.isMobile || actualPlatform.isDesktop;
 export function getDeviceVersionWarning(appVersion?: string, remoteAppVersion?: string) {
   if (!appVersion || !remoteAppVersion) return t`无法确认设备版本（本机：${appVersion || translate("未知")}，对方：${remoteAppVersion || translate("未知")}），建议双方升级到同一版本。`;
   return appVersion === remoteAppVersion ? "" : t`设备版本不一致（本机：${appVersion}，对方：${remoteAppVersion}），可能影响部分功能，建议双方升级到同一版本。`;
@@ -32,13 +32,10 @@ export async function refreshMobileConnection() {
     const requestTimeout = setTimeout(() => request.abort(), 8000);
     try {
       let data: MobileConnection = { mode: "local" };
-      if (deviceConnectionSupported.value) {
+      if (deviceConnectionSupported) {
         const response = await fetch("/api/connection/connection", { cache: "no-store", signal: request.signal });
-        if (response.status === 404 && !actualPlatform.isMobile && !actualPlatform.isDesktop) deviceConnectionSupported.value = false;
-        else {
-          if (!response.ok) throw new Error("无法读取设备连接状态，请重试");
-          data = await response.json() as MobileConnection;
-        }
+        if (!response.ok) throw new Error("无法读取设备连接状态，请重试");
+        data = await response.json() as MobileConnection;
       }
       if (data.mode !== "local" && data.mode !== "remote") throw new Error("设备连接状态无效，请重试");
       mobileConnection.value = data;
@@ -70,7 +67,7 @@ export async function changeDeviceConnection(action: "connect" | "disconnect", b
     await refreshMobileConnection();
     if (deviceHubEnabled.value) throw new Error("请先在设置 → 设备互联中关闭“允许其他设备连接”");
   }
-  if (!deviceConnectionSupported.value) throw new Error("请使用秀影桌面端或移动客户端连接其他设备");
+  if (!deviceConnectionSupported) throw new Error("请使用秀影桌面端或移动客户端连接其他设备");
   const { data } = await axios.post<{ restart: "mobile" | "host"; message?: string }>(`/api/connection/${action}`, body ?? {}, { headers: { "x-toonflow-workspace": "1" } });
   if (data?.restart !== "mobile" && data?.restart !== "host") throw new Error(data?.message || "设备未返回有效的切换方式，请重试");
   if (data.restart === "mobile") window.location.href = "toonflow://restart";

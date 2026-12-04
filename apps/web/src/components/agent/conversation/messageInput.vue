@@ -38,7 +38,7 @@
     <teleport v-for="target in draftMentionTargets" :key="target.key" :to="target.element"><mentionThumbnail v-bind="mentionThumbnailProps(target.mention)" :directory="directory"><icon-photo :size="14" /></mentionThumbnail></teleport>
     <mentionContent ref="draftMentionPreview" :mentions="draftMentions" :directory="directory" removable @remove="removeDraftMention" />
     <div class="senderActions">
-      <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :disabled="disabled || running || submitting || voiceActive" />
+      <creativeOutput v-model="mediaOutput" v-model:selectedModel="selectedModel" v-model:reasoningEffort="reasoningEffort" :active="active" :disabled="locked || running" />
       <el-button v-if="commandsEnabled && planActive" class="planButton" text size="small" :disabled="locked || !!editingId" aria-label="退出计划模式" title="退出计划模式（/plan off）" @click="emit('exitPlan')">计划<icon-x :size="12" aria-hidden="true" /></el-button>
       <input ref="attachmentInput" type="file" :accept="attachmentAccept" multiple hidden :disabled="locked || running" @change="selectAttachments" />
       <el-button text circle :disabled="locked || running" aria-label="添加附件" :title="running ? '生成期间仅支持发送文字' : '添加附件'" @click="attachmentInput?.click()"><icon-paperclip :size="16" /></el-button>
@@ -54,14 +54,14 @@
 
 <script setup lang="ts">
 import { locale, t, translate } from "@toonflow/i18n/vue";
-import { computed, inject, ref, shallowRef, watch } from "vue";
+import { computed, inject, ref, shallowRef, toRaw, watch } from "vue";
 import { IconArrowUp, IconMicrophone, IconPaperclip, IconPhoto, IconPlayerStopFilled, IconX } from "@tabler/icons-vue";
 import { ElMessage } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@toonflow/server/documentFormats";
 import { getMediaMimeType } from "@toonflow/node-shared/mediaTypes";
 import type { AgentContext, AgentMention, AgentStats } from "@toonflow/server/agent/types";
 import type { CanvasContext } from "@toonflow/tool-canvas/runtime";
-import modelPopover from "@/components/modelPopover.vue";
+import creativeOutput from "@/components/creativeOutput.vue";
 import { getClipboardFiles } from "@/lib/clipboard";
 import skillMenu from "../skillMenu.vue";
 import { multiTenantEnabled } from "@/stores/settings";
@@ -80,6 +80,7 @@ import "x-sender/lib/XSender.css";
 const props = withDefaults(defineProps<{ active: boolean; disabled: boolean; busy: boolean; remoteRunning: boolean; stopping: boolean; submitting: boolean; deletingId?: string; directory?: string; contextUsage?: AgentContext; stats?: AgentStats; contextWindow: number; planActive?: boolean; commandsEnabled?: boolean }>(), { commandsEnabled: true });
 const emit = defineEmits<{ submit: [mode?: "steer" | "followUp"]; stop: []; exitPlan: []; compact: [tokenToClear?: string]; automations: [timer: boolean, tokenToClear?: string, prompt?: string] }>();
 const selectedModel = defineModel<string>("selectedModel", { required: true });
+const mediaOutput = defineModel<AgentMessage["mediaOutput"]>("mediaOutput");
 const reasoningEffort = defineModel<string>("reasoningEffort", { required: true });
 const editingId = defineModel<string>("editingId");
 const recording = defineModel<boolean>("voiceActive", { default: false });
@@ -94,7 +95,7 @@ const attachmentAccept = `image/*,video/*,${readableFileAccept}`;
 const draftMentions = ref<AgentMention[]>([]);
 const draftMentionTargets = shallowRef<{ key: symbol; element: HTMLElement; mention: AgentMention }[]>([]);
 const draftMentionPreview = ref<InstanceType<typeof mentionContent>>();
-let editDraft: { model: AnyTagProps[][]; mentions: AgentMention[]; attachments: AgentAttachment[] } | undefined;
+let editDraft: { model: AnyTagProps[][]; mentions: AgentMention[]; attachments: AgentAttachment[]; mediaOutput?: AgentMessage["mediaOutput"] } | undefined;
 let sender: xSender | undefined;
 const senderElement = ref<HTMLElement>();
 const skillMenuRef = ref<InstanceType<typeof skillMenu>>();
@@ -159,6 +160,7 @@ watch(running, value => {
 function submitDraft(mode: "steer" | "followUp" = "followUp") {
   if (locked.value || pendingPastes.value || !props.active || (running.value && editingId.value)) return;
   const draft = getDraftContent();
+  if (!draft.trim() && !draftAttachments.value.length) return;
   const automation = props.commandsEnabled && !editingId.value && draft.trim().match(/^\/(automations|timer)(?:\s+([\s\S]+))?$/);
   if (automation) {
     if (multiTenantEnabled.value) return ElMessage.warning("多租户模式下暂不支持后台自动化任务");
@@ -315,8 +317,9 @@ async function fillQueuedMessage(prompt: string) {
 async function editMessage(item: AgentMessage) {
   const instance = sender;
   if (!instance || locked.value || running.value || item.role !== "user") return;
-  if (!editingId.value) editDraft = { model: instance.getModel(), mentions: [...draftMentions.value], attachments: [...draftAttachments.value] };
+  if (!editingId.value) editDraft = { model: instance.getModel(), mentions: [...draftMentions.value], attachments: [...draftAttachments.value], mediaOutput: mediaOutput.value };
   editingId.value = item.id;
+  mediaOutput.value = structuredClone(toRaw(item.mediaOutput));
   draftMentions.value = [...item.mentions ?? []];
   draftAttachments.value = [...item.attachments ?? []];
   mentionMenuRef.value?.closeMenu();
@@ -330,6 +333,7 @@ async function restoreEditingDraft() {
   const draft = editDraft;
   editDraft = undefined;
   editingId.value = undefined;
+  if (draft) mediaOutput.value = draft.mediaOutput;
   draftMentions.value = draft?.mentions ?? [];
   draftAttachments.value = draft?.attachments ?? [];
   await sender?.reset({ chatNode: draft?.model });

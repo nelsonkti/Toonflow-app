@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 import { aspectRatioPattern, getQuoteTotal, type Provider, type ProviderTaskData } from "@toonflow/providers";
 import type { GeneratedMedia, MediaGenerationRequest, MediaModel, MediaReference } from "@toonflow/tools-scaffold/runtime";
 import conf from "@/utils/conf";
-import { getAccountProvider } from "@/utils/ai/provider";
-import { getMediaProvider, listMediaProviders, loadMediaProviderSource } from "@/utils/media/provider";
+import { getAccountProvider, getConfiguredProviders } from "@/utils/ai/provider";
+import { getMediaProvider, listMediaProviders, loadMediaProviderSource, mediaModelsSchema } from "@/utils/media/provider";
+import xiuyingSource from "./xiuyingMedia.ts" with { type: "text" };
 import { lockWorkspaceFiles, resolveWorkspacePath, writeWorkspaceFile } from "@/utils/workspace/files";
 import { beginGeneration, getProviderPrice } from "@/utils/media/billing";
 import { detectMimeType, readPriceReference } from "@/utils/media/priceReference";
@@ -60,12 +61,19 @@ function imageOptions(value: unknown, pattern: RegExp) {
   return Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string" && item.length <= 64 && item === item.trim() && pattern.test(item)))] : undefined;
 }
 
+function xiuyingAccountMedia() {
+  const account = getConfiguredProviders().find(item => item?.id === "xiuyingApiKey");
+  const models = mediaModelsSchema.safeParse(conf.get("settings", {}).xiuyingMediaModels);
+  return { account, models: account && models.success ? models.data : [] };
+}
+
 export async function listMediaModels(): Promise<MediaModel[]> {
   if (modelGateway.enabled()) return modelGateway.catalog(["image", "video", "audio"]);
   const installedProviders = await listMediaProviders();
   installedProviders.sort((left, right) => Number(right.id === "toonflow") - Number(left.id === "toonflow"));
   // ACT: 模型能力以已安装源码为准，读取目录不请求在线预设；旧源码需更新后才能获得新增能力。
-  return installedProviders.filter(provider => provider.id !== "toonflow" || !!getAccountProvider()).flatMap(provider => provider.models.flatMap(model => {
+  const managed = { id: "xiuyingMedia", label: "秀影", models: xiuyingAccountMedia().models };
+  return [managed, ...installedProviders.filter(provider => provider.id !== managed.id && (provider.id !== "toonflow" || !!getAccountProvider()))].flatMap(provider => provider.models.flatMap(model => {
     if (model.type !== "image" && model.type !== "video" && model.type !== "audio") return [];
     return [{
       providerId: provider.id, providerLabel: provider.label, modelId: model.id, label: model.label, type: model.type,
@@ -204,6 +212,13 @@ async function configuredProvider(request: MediaGenerationRequest, mediaType: "i
     const { upstream } = await modelGateway.resolve(mediaType, request.providerId, request.modelId, modelRouteCipher, request);
     const provider = await loadMediaProviderSource(upstream.source, upstream.config, signal, undefined, directory, saveTaskData, upstream.cloud);
     return { provider, request: { ...request, providerId: provider.id, modelId: upstream.upstreamModelId } };
+  }
+  if (request.providerId === "xiuyingMedia") {
+    const { account, models } = xiuyingAccountMedia();
+    const selected = models.find(model => model.id === request.modelId && model.type === mediaType);
+    if (!account || !selected) invalid("该模型未获当前秀影账户授权，请刷新模型目录");
+    const provider = await loadMediaProviderSource(xiuyingSource as unknown as string, { apiKey: account.apiKey, apiUrl: account.apiUrl, protocol: selected.protocol }, signal, undefined, directory, saveTaskData);
+    return { provider, request };
   }
   const info = await getMediaProvider(request.providerId);
   if (!resume && !info.models.some(model => model.id === request.modelId && model.type === mediaType)) invalid("所选媒体模型不存在或类型不匹配，请重新选择");

@@ -67,7 +67,7 @@ export function getAccountProvider() {
 export function getConfiguredProviders() {
   const providers = conf.get("settings", {}).customProviders;
   const account = getAccountProvider();
-  return [...(account ? [account] : []), ...(Array.isArray(providers) ? providers.filter(item => typeof item?.id !== "string" || item.id.toLowerCase() !== "toonflow") : [])];
+  return [...(account ? [account] : []), ...(Array.isArray(providers) ? providers.filter(item => item?.id?.toLowerCase() !== "toonflow" && (item?.id !== "xiuyingApiKey" || item.expiresAt > Date.now())) : [])];
 }
 
 const builtinModels: Model<KnownApi>[] = getBuiltinProviders().flatMap(provider => getBuiltinModels(provider));

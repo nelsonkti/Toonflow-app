@@ -22,15 +22,13 @@
                 <workspacePicker ref="promptWorkspacePicker" v-model="workspaceDirectory" :disabled="disabled" />
               </div>
               <div class="sendActions">
-                <modelPopover v-model="selectedModel" v-model:reasoningEffort="reasoningEffort" class="modelSelect" :disabled="disabled" />
-                <el-button class="sendButton" type="primary" :circle="!!workspaceDirectory" :icon="workspaceDirectory ? IconArrowUp : IconFolder" :loading="loading" :disabled="disabled || (!!workspaceDirectory && pendingPastes > 0)" :aria-label="workspaceDirectory ? '发送' : '选择工作目录'" @click="workspaceDirectory ? submit() : promptWorkspacePicker?.chooseDirectory()">
-                  <template v-if="!workspaceDirectory" #default>选择工作目录</template>
-                </el-button>
+                <creativeOutput v-model="mediaOutput" v-model:selectedModel="selectedModel" v-model:reasoningEffort="reasoningEffort" class="modelSelect" :disabled="disabled" />
+                <el-button class="sendButton" type="primary" :icon="IconArrowUp" :loading="loading" :disabled="!canSend" @click="submit">发送</el-button>
               </div>
             </div>
           </template>
         </el-card>
-        <p v-if="!workspaceDirectory" class="workspaceHint" role="status">请先选择一个空文件夹作为工作目录，画布和素材会保存在这里。</p>
+        <p v-if="!workspaceDirectory" class="workspaceHint" role="status">点击发送后，选择保存画布和素材的工作目录。</p>
       </div>
     </section>
     <section class="previewSection" aria-labelledby="homeProjectsTitle">
@@ -63,13 +61,13 @@ import { ElMessage, type InputInstance } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@toonflow/server/documentFormats";
 import { getMediaMimeType } from "@toonflow/node-shared/mediaTypes";
 import type { ExplorePage, ExploreProject } from "@toonflow/server/channel";
-import { IconArrowUp, IconFolder, IconPaperclip } from "@tabler/icons-vue";
-import modelPopover from "@/components/modelPopover.vue";
+import { IconArrowUp, IconPaperclip } from "@tabler/icons-vue";
+import creativeOutput from "@/components/creativeOutput.vue";
 import attachmentList from "@/components/agent/attachmentList.vue";
 import { createPastedTextFile, readTextAttachment } from "@/components/agent/textAttachments";
 import type { AgentAttachment } from "@/components/agent/types";
 import logoUrl from "@toonflow/assets/sottoLogo.png";
-import { useWorkspaceStore, type Project } from "@/stores/workspace";
+import { useWorkspaceStore, type PendingAgentMessage, type Project } from "@/stores/workspace";
 import { getClipboardFiles } from "@/lib/clipboard";
 import http from "@/lib/http";
 import workspacePicker from "@/pages/home/workspacePicker.vue";
@@ -81,8 +79,8 @@ import exploreDetail from "../explore/exploreDetail.vue";
 const props = defineProps<{ disabled: boolean; loading: boolean }>();
 const emit = defineEmits<{
   // 新建项目卡片不传请求，由外壳选择文件夹新建或打开。
-  create: [request?: { directory: string; prompt: string; attachments: AgentAttachment[]; model: string; reasoningEffort: string }];
-  open: [project: Project];
+  create: [request?: PendingAgentMessage];
+  open: [project: Pick<Project, 'directory' | 'name'>];
   showSection: [section: string];
 }>();
 const workspaceStore = useWorkspaceStore();
@@ -93,11 +91,14 @@ const selectedProjectId = ref("");
 const promptWorkspacePicker = ref<InstanceType<typeof workspacePicker>>();
 const workspaceDirectory = ref(workspaceStore.project?.directory ?? "");
 const selectedModel = ref("");
+const mediaOutput = ref<PendingAgentMessage["mediaOutput"]>();
 const reasoningEffort = ref("");
 const prompt = ref("");
 const promptInput = ref<InputInstance>();
 const promptAttachments = ref<AgentAttachment[]>([]);
 const pendingPastes = ref(0);
+const canSend = computed(() => !props.disabled && !props.loading && !promptWorkspacePicker.value?.selecting
+  && !pendingPastes.value && !!(prompt.value.trim() || promptAttachments.value.length));
 const attachmentInput = ref<HTMLInputElement>();
 const attachmentAccept = `image/*,video/*,${readableFileAccept}`;
 const draggingAttachments = ref(false);
@@ -177,9 +178,11 @@ async function loadExploreProjects() {
   }
 }
 
-function submit() {
-  if (pendingPastes.value) return;
-  emit("create", { directory: workspaceDirectory.value, prompt: prompt.value, attachments: [...promptAttachments.value], model: selectedModel.value, reasoningEffort: reasoningEffort.value });
+async function submit() {
+  if (!canSend.value) return;
+  const directory = workspaceDirectory.value || await promptWorkspacePicker.value?.chooseDirectory();
+  if (!directory || pageLifetime.signal.aborted || !canSend.value) return;
+  emit("create", { directory, prompt: prompt.value.trim(), attachments: [...promptAttachments.value], model: selectedModel.value, reasoningEffort: reasoningEffort.value, mediaOutput: mediaOutput.value });
 }
 
 async function pasteAttachments(event: ClipboardEvent) {
@@ -442,7 +445,6 @@ async function restoreAttachment(index: number) {
               margin: 0;
               border-radius: calc(var(--ui-radius) * 2);
 
-              &.is-circle { width: 38px; border-radius: 50%; }
             }
           }
 

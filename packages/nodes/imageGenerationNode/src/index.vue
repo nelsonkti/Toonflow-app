@@ -55,6 +55,7 @@
           @remove="removeReference" />
         <promptInput v-if="editor?.mode === 'inpaint'" v-model="data.inpaintPromptModel" v-model:text="data.inpaintPrompt" :references="referenceMentions" :materials="materialMentions" :selectMaterial="selectMaterialReference" :selectAsset="selectAssetReference" expandable />
         <promptInput v-else v-model="data.promptModel" v-model:text="data.prompt" :references="referenceMentions" :materials="materialMentions" :selectMaterial="selectMaterialReference" :selectAsset="selectAssetReference" expandable />
+        <p v-if="!generating && !pendingRecovery && (!generationPrompt || (!selectedModel && editor?.mode !== 'inpaint'))" class="generationHint">{{ !generationPrompt ? '请输入提示词' : '请选择图片模型' }}</p>
         <div class="promptFooter">
           <modelSelect
             v-if="editor?.mode !== 'inpaint'"
@@ -98,9 +99,7 @@
               class="sendButton"
               :icon="running ? IconPlayerStop : IconArrowUp"
               :disabled="costBlocked || toolDialog?.busy || cancelling || deleting || uploading || (!generating && (editor?.busy || (!pendingRecovery && (!generationPrompt || !selectedModel))))"
-              :title="running ? '停止生成' : pendingRecovery ? '复查任务' : '生成图片'"
-              :aria-label="running ? '停止生成' : pendingRecovery ? '复查任务' : '生成图片'"
-              @click="running ? generationState.cancel().catch(error => showNodeError(error, '停止生成失败')) : startGeneration().catch((error) => showNodeError(error, '图片生成失败'))" />
+              @click="running ? generationState.cancel().catch(error => showNodeError(error, '停止生成失败')) : startGeneration().catch((error) => showNodeError(error, '图片生成失败'))">{{ running ? '停止生成' : pendingRecovery ? '复查上次任务' : '生成图片' }}</el-button>
           </div>
         </div>
       </el-card>
@@ -568,9 +567,11 @@ nodeTools.register({
 }
 
 .promptCard {
+  .generationHint { color: var(--el-text-color-regular); font-size: 12px; margin: 4px 0; }
   .inpaintInfo { margin-bottom: 8px; }
   .promptFooter {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-start;
     gap: 12px;
@@ -596,10 +597,9 @@ nodeTools.register({
       margin-left: auto;
 
       .sendButton {
-        width: 32px;
         height: 32px;
         margin-left: 0;
-        padding: 0;
+        padding-inline: 10px;
         --el-button-bg-color: var(--el-text-color-primary);
         --el-button-border-color: transparent;
         --el-button-text-color: var(--el-bg-color);

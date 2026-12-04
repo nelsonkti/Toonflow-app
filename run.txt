@@ -1,6 +1,9 @@
+# 首次从源码启动画布生图/视频，或修改这三个插件后，在项目根目录运行一次：
+NODE_ENV=dev bun run --filter '@toonflow/tool-canvas' --filter '@toonflow/node-image-generation' --filter '@toonflow/node-video-generation' build
+
 bun run dev:server
 http://localhost:3000
 
 
 bun run dev:web -- --host 0.0.0.0 --port 5173
-http://local host:5173
+http://localhost:5173

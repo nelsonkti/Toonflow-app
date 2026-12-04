@@ -1,3 +1,4 @@
+import { globSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename } from "node:path";
 import { defineConfig, loadEnv } from "vite";
@@ -19,6 +20,12 @@ export default defineConfig(({ command, mode }) => {
   css: { postcss: postcssConfig },
   define: {
     "import.meta.env.appVersion": JSON.stringify(desktopConfig.app.version),
+  },
+  optimizeDeps: {
+    entries: ["index.html", "src/pages/workspace/index.vue"],
+    include: ["lodash-es", "element-plus/es", ...globSync("*/style/css.mjs", {
+      cwd: fileURLToPath(new URL("./es/components/", import.meta.resolve("element-plus/package.json"))),
+    }).map(file => `element-plus/es/components/${file.replaceAll("\\", "/").slice(0, -4)}`)],
   },
   server: {
     proxy: {

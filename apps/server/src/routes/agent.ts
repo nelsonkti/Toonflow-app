@@ -8,6 +8,7 @@ import { translateError, translateMessage } from "@/lib/i18n";
 import { thinkingLevels } from "@/lib/modelReasoning";
 import { getAgentModelConfiguration } from "@/agent/runtime/model";
 import { timeZoneSchema } from "@/agent/runtime/schedule";
+import { mediaOutputSchema } from "@/agent/runtime/mediaOutput";
 
 const inputSchema = z.object({
   prompt: z.string().trim(), directory: z.string().min(1),
@@ -16,6 +17,7 @@ const inputSchema = z.object({
   expectedRunId: z.uuid().optional(),
   attachments: u.agent.agentAttachmentsSchema.optional(),
   mentions: u.agent.agentMentionsSchema.optional(),
+  mediaOutput: mediaOutputSchema.optional(),
   providerId: z.string().min(1), modelId: z.string().min(1),
   thinkingLevel: z.enum(thinkingLevels).optional(),
   timeZone: timeZoneSchema.optional(),
@@ -38,6 +40,9 @@ const inputSchema = z.object({
 
 export default Router().post("/", validateFields(inputSchema.shape), async (req, res) => {
   const { directory, canvas, runId = crypto.randomUUID(), ...options } = inputSchema.parse(req.body);
+  if (options.mediaOutput && (!canvas?.id || options.operation || options.streamingBehavior || options.goalStart)) {
+    throw Object.assign(new Error("请在已打开的画布中，等待当前回复结束后发送媒体创作请求"), { status: 400 });
+  }
   if (options.operation === "compact" && (!options.sessionFile || options.prompt.trim().length > 8000 || options.resendFrom || options.streamingBehavior ||
     options.expectedRunId || options.goalStart || options.attachments?.length || options.mentions?.length || canvas)) {
     throw Object.assign(new Error("请在空闲的主对话中单独压缩上下文"), { status: 400 });

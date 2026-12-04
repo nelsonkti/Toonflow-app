@@ -24,6 +24,9 @@
       </template>
       <span v-else>正在加载作品…</span>
     </div>
+    <el-empty v-else-if="emptyResult" :description="hasFilters ? '没有找到匹配作品' : '还没有公开作品'" :imageSize="70" role="status">
+      <el-button v-if="hasFilters" @click="selectedCategory = ''; search = ''">清除筛选</el-button>
+    </el-empty>
     <exploreDetail v-if="selectedProjectId" :projectId="selectedProjectId" @close="selectedProjectId = ''" />
     <publishWorkDialog v-if="publishVisible" @closed="publishVisible = false" />
   </section>
@@ -48,6 +51,8 @@ const selectedCategory = ref("");
 const selectedProjectId = ref("");
 const publishVisible = ref(false);
 const search = ref("");
+const hasFilters = computed(() => Boolean(search.value.trim() || selectedCategory.value));
+const emptyResult = ref(false);
 const loading = ref(false);
 const loadError = ref("");
 const unavailable = ref(false);
@@ -103,6 +108,7 @@ async function loadMore() {
     loadedCursors.add(cursor);
     nextCursor = result.nextCursor ?? undefined;
     hasMore = result.nextCursor !== null;
+    emptyResult.value = !hasMore && !projects.value.length;
   } catch (error) {
     if (controller.signal.aborted) return;
     unavailable.value = error instanceof Error && "status" in error && error.status === 404;
@@ -155,6 +161,7 @@ watch([selectedCategory, search], ([category], [previousCategory]) => {
   loading.value = false;
   loadError.value = "";
   filterPending = true;
+  emptyResult.value = false;
   searchTimer = setTimeout(async () => {
     projects.value = [];
     loadedIds.clear();

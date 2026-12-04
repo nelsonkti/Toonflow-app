@@ -17,6 +17,7 @@ export async function createCreationApp(session: UserSession): Promise<App<Eleme
   ]);
   await loadSettings();
   const app = createApp(appRoot);
+  if (!session.publicWeb && !multiTenantEnabled.value) app.onUnmount((await import("@/stores/sottoCatalog")).registerCreativeCatalog());
   const pluginServer = createPluginServerHost();
   app.provide(pluginServerKey, pluginServer.createServer);
   app.onUnmount(pluginServer.dispose);

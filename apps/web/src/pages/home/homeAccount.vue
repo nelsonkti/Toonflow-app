@@ -15,7 +15,6 @@
           <el-dropdown-item v-if="!publicWeb" class="accountMenuItem" :class="{ connected: deviceHubEnabled || mobileConnection.online === true }" command="deviceLink" :icon="deviceHubEnabled || mobileConnection.mode === 'remote' ? IconDeviceDesktop : IconQrcode">
             <span>{{ mobileConnectionLabel }}</span>
           </el-dropdown-item>
-          <el-dropdown-item v-if="!publicWeb" class="accountMenuItem" :icon="IconCreditCard" command="account">账户中心</el-dropdown-item>
           <el-dropdown-item v-if="loggedIn" class="accountMenuItem" :icon="IconLogout" command="logout" :disabled="loggingOut">退出秀影</el-dropdown-item>
           <el-dropdown-item v-else class="accountMenuItem" :icon="IconLogin" command="account">微信扫码登录</el-dropdown-item>
         </el-dropdown-menu>
@@ -33,12 +32,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
 import { ElMessage } from "element-plus";
-import { IconCreditCard, IconDeviceDesktop, IconDownload, IconLogin, IconLogout, IconQrcode, IconSettings } from "@tabler/icons-vue";
+import { IconDeviceDesktop, IconDownload, IconLogin, IconLogout, IconQrcode, IconSettings } from "@tabler/icons-vue";
 import { translate } from "@toonflow/i18n/vue";
 import http from "@/lib/http";
-import { saveSettings } from "@/stores/settings";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
-import { getSottoSession, logoutSottoSession, sottoSessionEvent, xiuyingProviderId, type SottoSession } from "@/lib/sottoBilling";
+import { getSottoSession, logoutSottoSession, sottoSessionEvent, type SottoSession } from "@/lib/sottoBilling";
 import { desktopUpdateAction, desktopUpdateSnapshot, hasDesktopUpdate } from "@/stores/desktopUpdate";
 import { deviceHubEnabled, mobileConnection, mobileConnectionLabel } from "@/lib/mobile";
 
@@ -68,7 +66,6 @@ async function handleCommand(command: string) {
     } else {
       await logoutSottoSession(sottoSession.value);
       sottoSession.value = null;
-      await saveSettings(settings => ({ customProviders: (Array.isArray(settings.customProviders) ? settings.customProviders : []).filter(item => ![xiuyingProviderId.toLowerCase(), "sottosubscription"].includes(typeof item?.id === "string" ? item.id.toLowerCase() : "")) }));
       ElMessage.success("已退出秀影");
     }
   } catch (error) {

@@ -8,10 +8,14 @@ Web 端通过 `VITE_NEX_API_URL` 指向 `new-api`，默认开发环境使用 Vit
 
 ## 用户流程
 
-1. 在账户中心打开“月度套餐”，使用微信扫码建立 Sotto 应用会话。
-2. 从 `/api/apps/:app_id/subscription/plans` 加载月度计划；创建订单后优先使用后端返回的 `payment_url/payment_params` 打开支付页。
-3. 支付完成后轮询 `/subscription/orders/:trade_no`，只有服务端订单状态为 `success` 才刷新订阅和模型。
-4. 从 `/models` 读取应用可用模型，并用应用返回的 API Key 请求 `/v1/models` 合并目录；购买成功后可将模型同步为秀影内部的 `SottoSubscription` 兼容供应商。
+秀影账户总览、对话和画布共享 `GET /v1/sotto/creative-models` 返回的目录，使用登录下发的模型 API Key。目录由 `new-api` 的 `sottoCreativeModels` 结构体清单控制；客户端不维护第二份名单，也不回退到通用模型列表。升级时请协调发布后端与客户端，自定义供应商的模型发现不受影响。
+
+首页选择的创作模型和参数会带入画布输入框。`POST /api/agent` 的 `prompt` 始终是用户原文，`providerId` / `modelId` 指助手的对话模型；生图或生视频时另传可选的 `mediaOutput: { type, modelId, params }`，由助手调用对应画布节点。聊天正文、复制和会话标题不拼接调用配置，参数可在模型选择器查看。普通文本和排队消息不传 `mediaOutput`。
+
+1. 在账户中心扫码登录。在总览中点击创作点余额旁的刷新按钮，可更新余额。模型目录读取失败时显示“暂不可得”，可单独重试；只有成功读取空目录才显示 0。模型调用记录每页 10 条。
+2. “月付套餐”和“加量包”分别从 `/subscription/plans` 和 `/addon/plans` 读取商品；购买资格及剩余额度来自 `/billing/summary`。加量包需有效月付订阅，且到期日不超过月付到期日。
+3. 下单后进入“订单记录”。该页通过 `GET /api/apps/:app_id/billing/orders?page=1&page_size=10` 按时间倒序查询本人在当前应用的两类订单，返回 `items`、`total`、`page` 和 `page_size`。现有 `/subscription/orders` 列表仍只返回月付订单。
+4. 月付和加量包分别使用 `/subscription/orders` 和 `/addon/orders` 创建订单，按交易号查状态或取消。窄屏用订单卡片展示金额和状态，展开详情可核对订单号。同一页面仍持有付款入口时可继续支付；刷新后可按原订单查询结果，不会因查询重新下单。打开支付页不代表入账，只有服务端确认成功才更新权益。部署时先更新 `new-api` 的合并订单接口，再更新客户端。
 
 ## 兼容说明
 

@@ -101,7 +101,7 @@ const connectionModes = [
   { label: "扫码连接", value: "scan", icon: IconQrcode },
   { label: "手动输入", value: "manual", icon: IconKeyboard },
 ];
-const choosingConnection = computed(() => !deviceHubEnabled.value && deviceConnectionSupported.value && (view.value === "scan" || view.value === "manual"));
+const choosingConnection = computed(() => !deviceHubEnabled.value && deviceConnectionSupported && (view.value === "scan" || view.value === "manual"));
 const manualUrl = ref("");
 const manualCode = ref("");
 const viewportHeight = ref(window.visualViewport?.height ?? window.innerHeight);
@@ -183,7 +183,7 @@ function normalizeConnectionUrl(value: string) {
 }
 
 async function startCamera() {
-  if (!visible.value || deviceHubEnabled.value || !deviceConnectionSupported.value || view.value !== "scan" || submitting.value || starting.value || document.hidden) return;
+  if (!visible.value || deviceHubEnabled.value || !deviceConnectionSupported || view.value !== "scan" || submitting.value || starting.value || document.hidden) return;
   stopCamera();
   const run = cameraRun;
   starting.value = true;

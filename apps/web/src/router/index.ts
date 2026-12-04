@@ -3,6 +3,7 @@ import { useHelloStore } from "@/stores/hello";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { publicWeb } from "@/stores/multiTenant";
 import { adminRoute } from "@/pages/multiTenant/router";
+const accountPage = () => import("@/pages/account/index.vue");
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
@@ -18,16 +19,18 @@ const router = createRouter({
     {
       path: "/home",
       component: () => import("@/pages/home/index.vue"),
-    },
-    {
-      path: "/account",
-      component: () => import("@/pages/account/index.vue"),
-      children: [
-        { path: "", redirect: "/account/overview" },
-        { path: "overview", name: "accountOverview", component: () => import("@/pages/account/overview.vue") },
-        { path: "wallet", name: "accountWallet", component: () => import("@/pages/account/wallet.vue") },
-        { path: "usage", name: "accountUsage", component: () => import("@/pages/account/usage.vue") },
-      ],
+      children: [{
+        path: "/account",
+        meta: { homeSection: "account" },
+        children: [
+          { path: "", redirect: "/account/overview" },
+          { path: "overview", name: "accountOverview", component: accountPage, props: { section: "overview" } },
+          { path: "wallet", name: "accountWallet", component: accountPage, props: { section: "wallet" } },
+          { path: "addon", name: "accountAddon", component: accountPage, props: { section: "addon" } },
+          { path: "orders", name: "accountOrders", component: accountPage, props: { section: "orders" } },
+          { path: "usage", name: "accountUsage", component: accountPage, props: { section: "usage" } },
+        ],
+      }],
     },
     {
       path: "/canvas",
