@@ -4,7 +4,7 @@
       <h2 id="exploreTitle">探索</h2>
       <div class="toolbarActions">
         <el-input v-model="search" class="searchInput" :prefixIcon="IconSearch" placeholder="搜索项目" aria-label="搜索云端项目" clearable />
-        <el-button :icon="IconPlus" aria-haspopup="dialog" :aria-expanded="publishVisible" @click="publishVisible = true">发布作品</el-button>
+        <el-button v-if="publishWorkEnabled" :icon="IconPlus" aria-haspopup="dialog" :aria-expanded="publishVisible" @click="publishVisible = true">发布作品</el-button>
       </div>
     </div>
     <div class="categoryFilters" role="group" aria-label="项目分类">
@@ -28,7 +28,7 @@
       <el-button v-if="hasFilters" @click="selectedCategory = ''; search = ''">清除筛选</el-button>
     </el-empty>
     <exploreDetail v-if="selectedProjectId" :projectId="selectedProjectId" @close="selectedProjectId = ''" />
-    <publishWorkDialog v-if="publishVisible" @closed="publishVisible = false" />
+    <publishWorkDialog v-if="publishWorkEnabled && publishVisible" @closed="publishVisible = false" />
   </section>
 </template>
 
@@ -49,6 +49,8 @@ const categories = ref<ExploreCategory[]>([]);
 const projects = ref<ExploreProject[]>([]);
 const selectedCategory = ref("");
 const selectedProjectId = ref("");
+// ACT: 暂时隐藏发布作品入口，恢复时改为 true。
+const publishWorkEnabled = false;
 const publishVisible = ref(false);
 const search = ref("");
 const hasFilters = computed(() => Boolean(search.value.trim() || selectedCategory.value));

@@ -4,6 +4,6 @@ NODE_ENV=dev bun run --filter '@toonflow/tool-canvas' --filter '@toonflow/node-i
 bun run dev:server
 http://localhost:3000
 
-
+bun run --filter '@toonflow/web' build
 bun run dev:web -- --host 0.0.0.0 --port 5173
 http://localhost:5173
