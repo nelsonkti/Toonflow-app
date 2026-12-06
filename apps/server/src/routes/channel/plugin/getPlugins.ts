@@ -12,4 +12,5 @@ const fields = {
 const schema = z.strictObject(fields);
 
 export default Router().post("/", validateFields(fields), (req, res) => channelRequest(req, res,
-  (source, options) => source.getPlugins(schema.parse(req.body), options), true));
+  // 发现插件列表改由 new-api 公开目录提供，不要求秀影账号登录。
+  (source, options) => source.getPlugins(schema.parse(req.body), options), false));

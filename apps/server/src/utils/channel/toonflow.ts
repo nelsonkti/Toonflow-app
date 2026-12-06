@@ -7,6 +7,37 @@ import type {
 } from "./types";
 
 const pluginTypes: PluginType[] = ["node", "tool", "skill", "agent", "ext"];
+
+// 发现插件列表改为从 new-api 拉取。new-api 已把插件包落盘并分发稳定直链，
+// 安装/下载流程复用原有 link 逻辑，这里只替换列表来源。默认指向与 Web 端相同的
+// 生产地址，可用 NEX_API_SERVER_ORIGIN 覆盖。
+const xiuyingCatalogBaseUrl = (process.env.NEX_API_SERVER_ORIGIN?.trim() || "https://nexapi.ehytech.com").replace(/\/+$/, "");
+
+async function fetchXiuyingCatalog(body: Record<string, unknown>, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(20000);
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let response: Response | undefined;
+  try {
+    response = await fetch(`${xiuyingCatalogBaseUrl}/api/xiuying/plugins/discover`, {
+      method: "POST",
+      signal: combined,
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json() as { code?: unknown; message?: unknown; data?: { list?: unknown; total?: unknown } } | null;
+    if (!response.ok || payload?.code !== 200 || !payload.data || !Array.isArray(payload.data.list)) {
+      const detail = typeof payload?.message === "string" && payload.message.trim() ? payload.message : "插件市场列表格式不正确";
+      fail(detail, response.ok ? 502 : response.status);
+    }
+    return { list: payload.data.list, total: payload.data.total };
+  } catch (error) {
+    if (signal?.aborted) fail("请求已取消", 499);
+    if (timeout.aborted) fail("插件市场请求超时，请重试", 504);
+    if (error instanceof Error && "status" in error) throw error;
+    fail("插件市场请求失败，请检查网络连接", 502);
+  }
+}
+
 const vendorKind = z.enum(["language", "media"]);
 const vendor = z.object({
   id: z.string().max(96).regex(/^[a-z][a-zA-Z0-9]*$/), name: z.string().min(1), description: z.string(),
@@ -515,14 +546,11 @@ export class Toonflow implements Channel {
     if (!Number.isSafeInteger(params.limit) || params.limit < 1 || params.limit > 50) fail("每页数量必须为 1 至 50 的整数");
     if (![...pluginTypes, "all", "my", "collection"].includes(params.type)) fail("不支持的插件列表类型");
     if (params.searchKeyword !== undefined && typeof params.searchKeyword !== "string") fail("插件搜索关键词格式不正确");
-    // ACT: 上游实际部署路径包含两层 web，不能按 URL 根路径合并去掉其中一层。
-    const data = await this.request<{ list: Plugin[]; total: unknown }>({
-      ...authenticated(options), method: "POST", path: "/web/web/plugIn/getPlugIn",
-      data: {
-        page: params.page, limit: params.limit, type: params.type,
-        ...(params.searchKeyword !== undefined ? { searchKeyword: params.searchKeyword.trim() } : {}),
-      },
-    });
+    // ACT: 发现插件列表改由 new-api 提供，插件包也由 new-api 落盘分发；安装/下载沿用原 link 流程。
+    const data = await fetchXiuyingCatalog({
+      page: params.page, limit: params.limit, type: params.type,
+      ...(params.searchKeyword !== undefined ? { searchKeyword: params.searchKeyword.trim() } : {}),
+    }, options.signal) as { list: Plugin[]; total: unknown };
     const total = typeof data?.total === "string" && data.total.trim() ? Number(data.total) : data?.total;
     if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0 || !Array.isArray(data?.list) || data.list.length > params.limit
       || data.list.some(item => !item || !Number.isSafeInteger(item.id) || item.id < 1 || !pluginTypes.includes(item.type)

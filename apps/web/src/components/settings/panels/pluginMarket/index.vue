@@ -19,14 +19,6 @@
           <el-button size="small" nativeType="submit">搜索</el-button>
         </form>
         <div class="marketActions">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            :icon="IconCloudUpload"
-            :disabled="!accountToken"
-            :title="accountToken ? '上传插件到市场' : '请先在账号与余额中登录'"
-            @click="openUpload()">上传插件</el-button>
           <template v-if="activeTab === 'installed'">
             <el-button size="small" type="primary" :icon="IconUpload" :loading="installing" aria-label="安装本地插件" @click="pluginFileInput?.click()">
               安装插件
@@ -59,10 +51,6 @@
           </button>
         </div>
         <div class="filterOptions">
-          <div class="personalFilters" role="group" aria-label="我的插件">
-            <button class="filterButton" type="button" :aria-pressed="selectedType === 'collection'" @click="selectedType = 'collection'">收藏</button>
-            <button class="filterButton" type="button" :aria-pressed="selectedType === 'my'" @click="selectedType = 'my'">我的</button>
-          </div>
           <el-checkbox v-if="activeTab === 'installed'" v-model="hideBuiltin" class="builtinFilter" size="small">隐藏内置插件</el-checkbox>
         </div>
       </div>
@@ -74,19 +62,14 @@
     <template v-else>
       <template v-if="activeTab === 'installed'">
         <el-alert v-for="message in visibleLoadErrors" :key="message" class="loadError" :title="message" type="error" :closable="false" showIcon />
-        <el-alert v-if="pluginExistenceError" class="loadError" :title="pluginExistenceError" type="warning" :closable="false" showIcon>
-          <el-button size="small" @click="pluginExistenceRefreshKey++">重新检查</el-button>
-        </el-alert>
-        <p v-if="checkingPluginExistence" class="listStatus" role="status">正在检查插件是否已在市场中…</p>
       </template>
-      <el-alert v-else-if="!accountToken" class="loadError" title="请先在秀影账户中心完成微信扫码登录，再浏览和收藏插件。" type="info" :closable="false" showIcon />
       <el-alert v-else-if="marketError" class="loadError" :title="marketError" type="error" :closable="false" showIcon>
         <el-button size="small" @click="marketRefreshKey++">重试</el-button>
       </el-alert>
 
       <div
         class="pluginList"
-        :aria-label="`${selectedType === 'collection' ? '收藏' : selectedType === 'my' ? '我的' : tabs[activeTab]}列表`"
+        :aria-label="`${tabs[activeTab]}列表`"
         :aria-busy="activeTab === 'installed' ? loading : marketLoading">
         <el-card
           v-for="plugin in visiblePlugins"
@@ -135,12 +118,6 @@
             </div>
           </div>
           <p v-if="plugin.description" class="pluginDescription">{{ plugin.description }}</p>
-          <div v-if="isMarketTab && selectedType === 'my'" class="reviewStatus" :class="{ rejected: plugin.state === 2 }">
-            <el-tag :type="plugin.state === 1 ? 'success' : plugin.state === 2 ? 'danger' : 'warning'" size="small" effect="plain">
-              {{ plugin.state === 1 ? '已发布' : plugin.state === 2 ? '审核未通过' : '待审核' }}
-            </el-tag>
-            <p v-if="plugin.state === 2 && plugin.rejectReason" class="reviewReason"><span>审核意见</span>{{ plugin.rejectReason }}</p>
-          </div>
           <el-text v-if="plugin.loadError" type="danger" size="small">{{ plugin.loadError }}</el-text>
           <div v-if="plugin.author || plugin.version" class="pluginMeta">
             <span v-if="plugin.author && plugin.author.toLowerCase() !== 'toonflow'" class="pluginAuthor">{{ plugin.author }}</span>
@@ -148,13 +125,6 @@
           </div>
           <div v-if="isMarketTab" class="pluginFooter" @click.stop>
             <el-button size="small" :aria-label="`查看 ${plugin.displayName} 的详情`" @click="openPlugin(plugin)">查看详情</el-button>
-            <el-button
-              v-if="selectedType === 'my'"
-              size="small"
-              type="primary"
-              :disabled="plugin.state === 0 || loading || deletingPlugins.has(plugin.key) || collectingPlugins.has(plugin.key) || pendingPlugins.has(plugin.key)"
-              :aria-label="`${plugin.state === 1 ? '更新版本' : plugin.state === 2 ? '修改后重新提交' : '等待审核'} ${plugin.displayName}`"
-              @click="openResubmit(plugin)">{{ plugin.state === 1 ? '更新版本' : plugin.state === 2 ? '修改后重新提交' : '等待审核' }}</el-button>
             <el-text v-if="installLabel(plugin) === '已安装'" type="info" size="small">已安装</el-text>
             <el-popconfirm
               v-else-if="pluginTypes[plugin.type].path && plugin.url && plugin.fileName"
@@ -175,40 +145,6 @@
               </template>
             </el-popconfirm>
             <el-text v-else type="info" size="small">{{ plugin.type === 'agent' && !agentMarketEnabled ? '测试阶段，暂未开放' : '暂不支持安装' }}</el-text>
-            <div v-if="plugin.state === 1 || selectedType === 'my'" class="pluginActions">
-              <component
-                v-if="plugin.state === 1"
-                :is="plugin.isCollected ? IconStarFilled : IconStar"
-                class="collectionIcon"
-                :size="18"
-                role="button"
-                tabindex="0"
-                :aria-disabled="collectingPlugins.has(plugin.key) || deletingPlugins.has(plugin.key)"
-                :aria-pressed="plugin.isCollected === true"
-                :aria-label="`${plugin.isCollected ? '取消收藏' : '添加收藏'} ${plugin.displayName}`"
-                :title="plugin.isCollected ? '取消收藏' : '添加收藏'"
-                @click="toggleCollection(plugin)"
-                @keydown.enter.prevent="toggleCollection(plugin)"
-                @keydown.space.prevent="toggleCollection(plugin)" />
-              <el-popconfirm
-                v-if="selectedType === 'my'"
-                :title="`确定从市场删除“${plugin.displayName}”吗？`"
-                width="280"
-                confirmButtonText="删除"
-                cancelButtonText="取消"
-                confirmButtonType="danger"
-                @confirm="deletePlugin(plugin)">
-                <template #reference>
-                  <el-button
-                    size="small"
-                    type="danger"
-                    plain
-                    :loading="deletingPlugins.has(plugin.key)"
-                    :disabled="deletingPlugins.has(plugin.key) || collectingPlugins.has(plugin.key) || pendingPlugins.has(plugin.key)"
-                    :aria-label="`从市场删除 ${plugin.displayName}`">删除</el-button>
-                </template>
-              </el-popconfirm>
-            </div>
           </div>
           <div v-else class="pluginFooter pluginControls" @click.stop>
             <label class="pluginToggle">
@@ -222,14 +158,6 @@
                 @change="updatePlugin(plugin, 'setEnabled', $event === true)" />
             </label>
             <div class="pluginActions">
-              <el-button
-                v-if="uploadablePluginKeys.has(plugin.key)"
-                size="small"
-                :icon="IconCloudUpload"
-                :disabled="loading || pendingPlugins.has(plugin.key) || exportingPlugins.has(plugin.key)"
-                :aria-label="`上传 ${plugin.displayName} 到市场`"
-                title="上传到市场"
-                @click="openUpload(plugin)">上传</el-button>
               <el-button
                 v-if="plugin.type === 'node' || plugin.type === 'skill' || plugin.type === 'tool' || plugin.type === 'ext' || (plugin.type === 'agent' && plugin.kind === 'local')"
                 size="small"
@@ -277,11 +205,11 @@
         </el-card>
       </div>
       <p v-if="activeTab === 'installed' ? loading : marketLoading" class="listStatus" role="status">正在加载插件…</p>
-      <p v-else-if="!visiblePlugins.length && (isMarketTab ? accountToken && !marketError : !visibleLoadErrors.length)" class="listStatus">
-        {{ activeTab === "installed" ? "暂无符合条件的已安装插件" : selectedType === "collection" ? "暂无符合条件的收藏插件" : selectedType === "my" ? "暂无符合条件的已上传插件" : "未找到相关插件" }}
+      <p v-else-if="!visiblePlugins.length && (isMarketTab ? !marketError : !visibleLoadErrors.length)" class="listStatus">
+        {{ activeTab === "installed" ? "暂无符合条件的已安装插件" : "未找到相关插件" }}
       </p>
       <el-pagination
-        v-if="isMarketTab && accountToken && !marketError"
+        v-if="isMarketTab && !marketError"
         v-model:currentPage="marketPage"
         class="marketPagination"
         :pageSize="marketPageSize"
@@ -291,13 +219,6 @@
         layout="total, prev, pager, next"
         size="small" />
       <pluginConfigDialog v-if="selectedConfigPlugin" v-model="configVisible" :plugin="selectedConfigPlugin" :canManage="canConfigurePlugin(selectedConfigPlugin)" />
-      <uploadPluginDialog
-        v-if="uploadVisible"
-        :plugin="selectedUploadPlugin"
-        :marketPlugin="selectedMarketPlugin"
-        :token="accountToken"
-        @uploaded="onPluginUploaded"
-        @closed="uploadVisible = false; selectedUploadPlugin = undefined; selectedMarketPlugin = undefined" />
       <agentEditorDialog v-if="selectedAgent" :key="selectedAgent.key" :agent="selectedAgent" :canManage="canManageAgents" @saved="refreshInstalled" @closed="selectedAgent = undefined" />
       <agentConnectDialog v-if="agentConnectVisible" @saved="refreshInstalled" @closed="agentConnectVisible = false" />
       <a2aSettingsDialog v-if="a2aSettingsVisible" @saved="refreshInstalled" @closed="a2aSettingsVisible = false" />
@@ -360,7 +281,7 @@ import { translate } from "@toonflow/i18n/vue";
 import axios from "axios";
 import parse from "semver/functions/parse";
 import { computed, defineAsyncComponent, markRaw, onMounted, onBeforeUnmount, ref, watch } from "vue";
-import { IconBox, IconBook, IconTool, IconFileText, IconSparkles2, IconUpload, IconCloudUpload, IconShare, IconStar, IconStarFilled, IconLink, IconSettings, IconCopy } from "@tabler/icons-vue";
+import { IconBox, IconBook, IconTool, IconFileText, IconSparkles2, IconUpload, IconShare, IconLink, IconSettings, IconCopy } from "@tabler/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { toonflowAccountToken as accountToken } from "@/stores/settings";
 import http from "@/lib/http";
@@ -369,8 +290,6 @@ import type { Plugin as MarketPlugin } from "@toonflow/server/channel";
 import saveFile from "@/lib/saveFile";
 import { writeClipboardText } from "@/lib/clipboard";
 import pluginConfigDialog from "./pluginConfigDialog.vue";
-import uploadPluginDialog from "./uploadPluginDialog.vue";
-import { getPluginExistence } from "./marketUpload";
 import skillEditorDialog from "./skillEditorDialog.vue";
 import ffmpeg from "./ffmpeg.vue";
 import mcpServers from "./mcpServers.vue";
@@ -403,18 +322,13 @@ const isMarketTab = computed(() => activeTab.value === "discover");
 const marketPage = ref(1);
 const marketPageSize = 20;
 const marketTotal = ref(0);
-const selectedTypes = ref<{ discover: PluginType | "all" | "collection" | "my"; installed: PluginType | "all" }>({ discover: "all", installed: "all" });
+const selectedTypes = ref<{ discover: PluginType | "all"; installed: PluginType | "all" }>({ discover: "all", installed: "all" });
 const selectedType = computed({
   get: () => selectedTypes.value[activeTab.value === "installed" ? "installed" : "discover"],
-  set: (type: PluginType | "all" | "collection" | "my") => {
+  set: (type: PluginType | "all") => {
     if (activeTab.value !== "discover" && activeTab.value !== "installed") return;
-    if (type === "collection" || type === "my") {
-      activeTab.value = "discover";
-      selectedTypes.value.discover = type;
-    } else {
-      if (selectedTypes.value[activeTab.value] === type) return;
-      selectedTypes.value[activeTab.value] = type;
-    }
+    if (selectedTypes.value[activeTab.value] === type) return;
+    selectedTypes.value[activeTab.value] = type;
     if (activeTab.value === "discover") marketPage.value = 1;
   },
 });
@@ -445,20 +359,9 @@ const selectedAgent = ref<Plugin>();
 const agentConnectVisible = ref(false);
 const a2aSettingsVisible = ref(false);
 const pendingPlugins = ref(new Set<string>());
-const collectingPlugins = ref(new Set<string>());
 const deletingPlugins = ref(new Set<string>());
 let marketMutationController = new AbortController();
 const exportingPlugins = ref(new Set<string>());
-const selectedUploadPlugin = ref<Plugin>();
-const selectedMarketPlugin = ref<Plugin>();
-const uploadVisible = ref(false);
-const localUploadCandidates = computed(() => installedPlugins.value.filter(canUploadLocalPlugin));
-const pluginExistence = ref(new Map<string, boolean>());
-const checkingPluginExistence = ref(false);
-const pluginExistenceError = ref("");
-const pluginExistenceRefreshKey = ref(0);
-const uploadablePluginKeys = computed(() => new Set(localUploadCandidates.value
-  .filter(plugin => pluginExistence.value.get(plugin.key) === false).map(plugin => plugin.key)));
 const pluginFileInput = ref<HTMLInputElement>();
 const installing = ref(false);
 const refreshKey = ref(0);
@@ -473,11 +376,7 @@ watch(
   () => {
     marketMutationController.abort();
     marketMutationController = new AbortController();
-    collectingPlugins.value.clear();
     deletingPlugins.value.clear();
-    uploadVisible.value = false;
-    selectedUploadPlugin.value = undefined;
-    selectedMarketPlugin.value = undefined;
     detailsVisible.value = false;
   },
   { flush: "sync" }
@@ -522,37 +421,6 @@ const visiblePlugins = computed(() => {
       )
   );
 });
-function canUploadLocalPlugin(plugin: Plugin) {
-  return !!accountToken.value && !plugin.builtin && !plugin.loadError && canManageTools.value
-    && (plugin.type !== "ext" || plugin.canManage === true)
-    && (plugin.type !== "agent" || (agentMarketEnabled && plugin.kind === "local" && canManageAgents.value));
-}
-
-function openUpload(plugin?: Plugin) {
-  if (!visible || !accountToken.value || (!isMarketTab.value && activeTab.value !== "installed")) return;
-  if (plugin && (!installedPlugins.value.includes(plugin) || !uploadablePluginKeys.value.has(plugin.key))) return;
-  selectedUploadPlugin.value = plugin;
-  selectedMarketPlugin.value = undefined;
-  uploadVisible.value = true;
-}
-
-function openResubmit(plugin: Plugin) {
-  if (!visible || !isMarketTab.value || selectedType.value !== "my" || !accountToken.value
-    || plugin.id === undefined || !marketPlugins.value.includes(plugin) || (plugin.state !== 1 && plugin.state !== 2)
-    || loading.value || deletingPlugins.value.has(plugin.key) || collectingPlugins.value.has(plugin.key) || pendingPlugins.value.has(plugin.key)) return;
-  const localPlugin = getInstalledPlugin(plugin);
-  selectedUploadPlugin.value = localPlugin && canUploadLocalPlugin(localPlugin) ? localPlugin : undefined;
-  selectedMarketPlugin.value = plugin;
-  uploadVisible.value = true;
-}
-
-function onPluginUploaded() {
-  marketRefreshKey.value++;
-  pluginExistenceRefreshKey.value++;
-  searchQuery.value = "";
-  appliedQuery.value = "";
-  selectedType.value = "my";
-}
 
 function canViewPlugin(plugin: Plugin) {
   if (isMarketTab.value) return true;
@@ -595,13 +463,12 @@ function hasMissingConfig(plugin: Plugin) {
 watch([activeTab, accountToken], () => { marketPage.value = 1; });
 
 watch(
-  () => [visible, activeTab.value, selectedTypes.value.discover, marketPage.value, appliedQuery.value, marketRefreshKey.value, accountToken.value],
+  () => [visible, activeTab.value, selectedTypes.value.discover, marketPage.value, appliedQuery.value, marketRefreshKey.value],
   async (_value, _previous, onCleanup) => {
     marketLoading.value = false;
     marketError.value = "";
     marketPlugins.value = [];
-    const token = accountToken.value;
-    if (!visible || !isMarketTab.value || !token) {
+    if (!visible || !isMarketTab.value) {
       marketTotal.value = 0;
       return;
     }
@@ -617,9 +484,9 @@ watch(
           type: selectedTypes.value.discover,
           ...(appliedQuery.value ? { searchKeyword: appliedQuery.value } : {}),
         },
-        signal: controller.signal, headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
-      if (controller.signal.aborted || accountToken.value !== token) return;
+      if (controller.signal.aborted) return;
       marketTotal.value = pageData.total;
       const lastPage = Math.max(1, Math.ceil(pageData.total / marketPageSize));
       if (marketPage.value > lastPage) {
@@ -645,12 +512,12 @@ watch(
         version: item.version,
       }));
     } catch (error) {
-      if (!controller.signal.aborted && accountToken.value === token) {
+      if (!controller.signal.aborted) {
         marketTotal.value = 0;
         marketError.value = errorMessage(error, "加载插件市场失败，请重试");
       }
     } finally {
-      if (!controller.signal.aborted && accountToken.value === token) marketLoading.value = false;
+      if (!controller.signal.aborted) marketLoading.value = false;
     }
   },
   { immediate: true }
@@ -697,34 +564,6 @@ watch(
     if (controller.signal.aborted) return;
     installedPlugins.value = results.flat().sort((left, right) => (right.installedAt ?? 0) - (left.installedAt ?? 0));
     loading.value = false;
-  },
-  { immediate: true }
-);
-
-watch(
-  () => [visible, activeTab.value, accountToken.value, loading.value, localUploadCandidates.value, pluginExistenceRefreshKey.value],
-  async (_value, _previous, onCleanup) => {
-    pluginExistence.value = new Map();
-    pluginExistenceError.value = "";
-    checkingPluginExistence.value = false;
-    const token = accountToken.value;
-    if (!visible || activeTab.value !== "installed" || loading.value || !token || !localUploadCandidates.value.length) return;
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    const plugins = localUploadCandidates.value.map(plugin => ({ type: plugin.type, identifier: plugin.name }));
-    checkingPluginExistence.value = true;
-    try {
-      // ACT: 整批只请求一次；未接入或失败时保持未知，不查询市场分页兜底。
-      const results = await getPluginExistence(plugins, token, controller.signal);
-      if (controller.signal.aborted || accountToken.value !== token) return;
-      pluginExistence.value = new Map(results.map(item => [`${item.type}:${item.identifier}`, item.exists]));
-    } catch (error) {
-      if (!controller.signal.aborted && accountToken.value === token) {
-        pluginExistenceError.value = errorMessage(error, "检查插件市场状态失败，请重试");
-      }
-    } finally {
-      if (!controller.signal.aborted) checkingPluginExistence.value = false;
-    }
   },
   { immediate: true }
 );
@@ -776,51 +615,6 @@ function installLabel(plugin: Plugin) {
     return version;
   });
   return current && incoming && incoming.compare(current) > 0 ? "更新" : "已安装";
-}
-
-async function toggleCollection(plugin: Plugin) {
-  const token = accountToken.value;
-  if (!visible || !isMarketTab.value || !token || plugin.id === undefined || plugin.state !== 1 || collectingPlugins.value.has(plugin.key) || deletingPlugins.value.has(plugin.key)) return;
-  const controller = marketMutationController;
-  collectingPlugins.value.add(plugin.key);
-  try {
-    const { collected } = await http<{ collected: boolean }>({
-      method: "POST", url: "/api/channel/plugin/toggleCollection", data: { pluginId: plugin.id },
-      signal: controller.signal, headers: { Authorization: `Bearer ${token}` },
-    });
-    if (controller.signal.aborted || accountToken.value !== token) return;
-    const current = marketPlugins.value.find(item => item.id === plugin.id);
-    if (current) current.isCollected = collected;
-    if (selectedType.value === "collection" || marketLoading.value) marketRefreshKey.value++;
-    ElMessage.success(collected ? "收藏成功" : "已取消收藏");
-  } catch (error) {
-    if (!controller.signal.aborted && accountToken.value === token) ElMessage.error(errorMessage(error, "修改收藏失败，请重试"));
-  } finally {
-    if (marketMutationController === controller) collectingPlugins.value.delete(plugin.key);
-  }
-}
-
-async function deletePlugin(plugin: Plugin) {
-  const token = accountToken.value;
-  if (!visible || !isMarketTab.value || selectedType.value !== "my" || !token || plugin.id === undefined
-    || !marketPlugins.value.includes(plugin) || deletingPlugins.value.has(plugin.key)
-    || collectingPlugins.value.has(plugin.key) || pendingPlugins.value.has(plugin.key)) return;
-  const controller = marketMutationController;
-  deletingPlugins.value.add(plugin.key);
-  try {
-    const message = await http<string>({
-      method: "POST", url: "/api/channel/plugin/deletePlugin", data: { id: plugin.id },
-      signal: controller.signal, headers: { Authorization: `Bearer ${token}` },
-    });
-    if (controller.signal.aborted || accountToken.value !== token) return;
-    marketRefreshKey.value++;
-    pluginExistenceRefreshKey.value++;
-    ElMessage.success(message || "插件已从市场删除");
-  } catch (error) {
-    if (!controller.signal.aborted && accountToken.value === token) ElMessage.error(errorMessage(error, "删除插件失败，请重试"));
-  } finally {
-    if (marketMutationController === controller) deletingPlugins.value.delete(plugin.key);
-  }
 }
 
 async function installMarketPlugin(plugin: Plugin) {
