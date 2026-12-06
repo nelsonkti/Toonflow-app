@@ -45,7 +45,6 @@
         <el-main class="pageContent">
           <homePage v-if="visited.has('home')" v-show="activeSection === 'home'" :disabled="preparingProject || creating || opening" :loading="preparingProject || creating" @create="createProject" @open="openProject" @showSection="showSection" />
           <projectsPage v-if="visited.has('projects')" v-show="activeSection === 'projects'" :disabled="creating || opening" :loading="creating || !!relocationPicker?.selecting" @create="createProject()" @open="openProject" />
-          <explorePage v-if="visited.has('explore')" v-show="activeSection === 'explore'" :scrollElement="pageScroll?.wrapRef" />
           <section v-if="!publicWeb && activeSection === 'pluginMarket'" class="marketPage" aria-labelledby="marketTitle">
             <h2 id="marketTitle">插件市场</h2>
             <pluginMarket />
@@ -68,7 +67,7 @@ import axios from "axios";
 import { computed, defineAsyncComponent, onUnmounted, provide, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox, type ScrollbarInstance } from "element-plus";
-import { IconHome, IconCompass, IconFolder, IconWallet } from "@tabler/icons-vue";
+import { IconHome, IconFolder, IconWallet } from "@tabler/icons-vue";
 import logoUrl from "@toonflow/assets/sottoLogo.png";
 import { useWorkspaceStore, type Project } from "@/stores/workspace";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
@@ -79,7 +78,6 @@ import workspacePicker from "./workspacePicker.vue";
 import homeAccount from "./homeAccount.vue";
 const homePage = defineAsyncComponent(() => import("./pages/home/index.vue"));
 const projectsPage = defineAsyncComponent(() => import("./pages/projects/index.vue"));
-const explorePage = defineAsyncComponent(() => import("./pages/explore/index.vue"));
 const assetsPage = defineAsyncComponent(() => import("./pages/assets/index.vue"));
 const trumanMapPage = defineAsyncComponent(() => import("./pages/trumanMap/index.vue"));
 
@@ -100,7 +98,7 @@ const route = useRoute();
 const homeSection = computed(() => {
   const section = route.query.section;
   if ((section === "assets" && currentUser.value?.role !== "user") || (section === "pluginMarket" && !publicWeb.value)) return section;
-  return section === "projects" || section === "explore" || section === "trumanMap" ? section : "home";
+  return section === "projects" || section === "trumanMap" ? section : "home";
 });
 const activeSection = computed(() => route.meta.homeSection === "account" ? "account" : homeSection.value);
 const visited = ref(new Set<string>());
@@ -108,7 +106,6 @@ watch(activeSection, section => visited.value.add(section), { immediate: true })
 const homeSections = [
   { id: "home", label: "首页", icon: IconHome },
   { id: "projects", label: "项目", icon: IconFolder },
-  { id: "explore", label: "探索", icon: IconCompass },
 ];
 const mobileConnect = defineAsyncComponent(() => import("@/components/mobileConnect.vue"));
 const pluginMarket = defineAsyncComponent(() => import("@/components/settings/panels/pluginMarket/index.vue"));

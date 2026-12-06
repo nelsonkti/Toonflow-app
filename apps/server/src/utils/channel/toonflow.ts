@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { t, translateMessage } from "@/lib/i18n";
 import type {
-  AuthenticatedOptions, Captcha, Channel, CreateSubAccountParams, ExploreDetail, ExplorePage, ExploreParams, ExploreProcess, ExploreProject,
-  ExploreSubmission, ExploreUploadSignature, ExploreUploadSignatureParams, ForgotPasswordParams, HomeAdvertisement, HomeAdvertisements, Login, LoginParams, ModelData, ModelDataParams, Plugin, PluginExistence, PluginIdentity, PluginsParams, PluginType, PluginUploadSignature, PluginUploadSignatureParams, PointsConsumption,
-  PointsConsumptionParams, PreviewData, ProviderSources, RegisterParams, RequestOptions, SmsParams, Sponsor, SubAccountsPage, SubAccountsParams, TaskRecordsPage, TaskRecordsParams,
-  UpdatePluginParams, UploadExploreProjectParams, UploadPluginParams, UsageStatistics, UsageStatisticsParams, Vendor, VendorKind, VendorSource, WalletActivity, WalletBonusBatchesPage, WalletBonusBatchesParams, WalletOrdersPage, WalletOrdersParams, WalletPayment, WalletPaymentParams, WalletPaymentStatus, WalletPlan, WalletPresentation,
+  AuthenticatedOptions, Captcha, Channel, CreateSubAccountParams, ForgotPasswordParams, Login, LoginParams, ModelData, ModelDataParams, Plugin, PluginExistence, PluginIdentity, PluginsParams, PluginType, PluginUploadSignature, PluginUploadSignatureParams, PointsConsumption,
+  PointsConsumptionParams, PreviewData, ProviderSources, RegisterParams, RequestOptions, SmsParams, SubAccountsPage, SubAccountsParams, TaskRecordsPage, TaskRecordsParams,
+  UpdatePluginParams, UploadPluginParams, UsageStatistics, UsageStatisticsParams, Vendor, VendorKind, VendorSource, WalletActivity, WalletBonusBatchesPage, WalletBonusBatchesParams, WalletOrdersPage, WalletOrdersParams, WalletPayment, WalletPaymentParams, WalletPaymentStatus, WalletPlan, WalletPresentation,
 } from "./types";
 
 const pluginTypes: PluginType[] = ["node", "tool", "skill", "agent", "ext"];
@@ -166,32 +165,7 @@ function isExploreUrl(value: unknown, allowEmpty = false): value is string {
   return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
 }
 
-function validateExploreId(id: string, status = 400) {
-  if (typeof id !== "string" || !id.trim() || id.length > 200) fail("探索项目 ID 无效", status);
-}
-
-function validateExploreProject(project: ExploreProject) {
-  validateExploreId(project?.id, 502);
-  if (![project.likeCount, project.collectionCount].every(count => Number.isSafeInteger(count) && count >= 0)) fail("作品互动响应格式不正确", 502);
-  if (typeof project.title !== "string" || !isExploreUrl(project.coverUrl, true)
-    || !project.author || typeof project.author.id !== "string" || typeof project.author.name !== "string"
-    || (project.author.avatarUrl !== undefined && !isExploreUrl(project.author.avatarUrl, true))) fail("探索项目响应格式不正确", 502);
-}
-
-const advertisementSettingsPanels = ["account", "general", "languageModel", "mediaModel", "pluginMarket", "mcp", "deviceLink", "personalization", "developer", "multiTenant", "about"];
 const advertisementColor = z.string().regex(/^(?:|#[\da-f]{3}|#[\da-f]{6}|#[\da-f]{8})$/i);
-const homeAdvertisement = z.object({
-  title: z.string().trim().min(1).max(120), content: z.string().max(500), imageUrl: z.string().refine(value => isExploreUrl(value, true)), buttonText: z.string().max(40),
-  actionType: z.enum(["web", "path", "settings"]), actionTarget: z.string().min(1).max(2048), endsAt: taskTimestamp.refine(value => value > 0).nullable(), updatedAt: taskTimestamp,
-  appearance: z.object({
-    mode: z.enum(["text", "image"]), backgroundColor: advertisementColor, backgroundEndColor: advertisementColor.optional(), textColor: advertisementColor,
-    buttonColor: advertisementColor, buttonTextColor: advertisementColor,
-  }).strict().optional(),
-}).refine(advertisement => {
-  if (advertisement.actionType === "web") return isExploreUrl(advertisement.actionTarget);
-  if (advertisement.actionType === "path") return /^\/(?!\/)[^\\\x00-\x1f\x7f]*$/.test(advertisement.actionTarget);
-  return advertisementSettingsPanels.includes(advertisement.actionTarget);
-});
 
 export class Toonflow implements Channel {
   private async request<T>(params: {
@@ -736,156 +710,5 @@ export class Toonflow implements Channel {
       fail("供应商源码不能超过 2 MB", 502);
     }
     return { language: sources.language, media: sources.media };
-  }
-
-  async getExploreProjects(params: ExploreParams, options?: RequestOptions): Promise<ExplorePage> {
-    if (!Number.isSafeInteger(params.limit) || params.limit < 1 || params.limit > 50) fail("每页数量必须为 1 至 50 的整数");
-    const page = await this.request<ExplorePage>({
-      method: "POST", path: "/v1/explore/getProjects", signal: options?.signal,
-      data: {
-        limit: params.limit,
-        ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
-        ...(params.categoryId !== undefined ? { categoryId: params.categoryId } : {}),
-        ...(params.searchKeyword !== undefined ? { searchKeyword: params.searchKeyword } : {}),
-      },
-    });
-    if (!page || !Array.isArray(page.list) || page.list.length > params.limit
-      || (page.nextCursor !== null && (typeof page.nextCursor !== "string" || !page.nextCursor.trim()))) fail("探索分页响应格式不正确", 502);
-    if (!Array.isArray(page.categories) || page.categories.some(item => !item || typeof item.id !== "string" || !item.id.trim()
-      || typeof item.name !== "string" || !item.name.trim()) || new Set(page.categories.map(item => item.id)).size !== page.categories.length) fail("探索分类响应格式不正确", 502);
-    page.list.forEach(validateExploreProject);
-    if (new Set(page.list.map(project => project.id)).size !== page.list.length) fail("探索项目 ID 重复", 502);
-    return page;
-  }
-
-  async getExploreProject(projectId: string, options?: RequestOptions): Promise<ExploreDetail> {
-    validateExploreId(projectId);
-    const project = await this.request<ExploreDetail>({ method: "POST", path: "/v1/explore/getProject", data: { projectId }, signal: options?.signal });
-    validateExploreProject(project);
-    if (project.id !== projectId || typeof project.description !== "string"
-      || !isExploreUrl(project.videoUrl, true) || !isExploreUrl(project.shareUrl)) fail("作品详情响应格式不正确", 502);
-    return project;
-  }
-
-  async getExploreProcess(projectId: string, options?: RequestOptions): Promise<ExploreProcess> {
-    validateExploreId(projectId);
-    const process = await this.request<ExploreProcess>({ method: "POST", path: "/v1/explore/getProcess", data: { projectId }, signal: options?.signal });
-    if (!process || !Array.isArray(process.canvases) || !process.canvases.length) fail("制作过程响应格式不正确", 502);
-    const canvasIds = new Set<string>();
-    for (const canvas of process.canvases) {
-      if (!canvas || typeof canvas.id !== "string" || !canvas.id || canvasIds.has(canvas.id) || typeof canvas.name !== "string"
-        || !Array.isArray(canvas.nodes) || !Array.isArray(canvas.edges)) fail("制作过程画布格式不正确", 502);
-      canvasIds.add(canvas.id);
-      const nodes = new Map<string, typeof canvas.nodes[number]>();
-      for (const node of canvas.nodes) {
-        if (!node || typeof node.id !== "string" || !node.id || nodes.has(node.id) || typeof node.label !== "string"
-          || !node.position || ![node.position.x, node.position.y].every(Number.isFinite)
-          || [node.width, node.height].some(size => size !== undefined && (!Number.isFinite(size) || size <= 0))
-          || (node.parentNode !== undefined && typeof node.parentNode !== "string")
-          || (node.kind !== undefined && node.kind !== "group")
-          || [node.text, node.prompt].some(text => text !== undefined && typeof text !== "string")
-          || (node.media !== undefined && (!node.media || !["image", "video", "audio"].includes(node.media.type) || !isExploreUrl(node.media.url)))) fail("制作过程节点格式不正确", 502);
-        if (node.handles !== undefined) {
-          if (!Array.isArray(node.handles) || (node.kind === "group" && node.handles.length)) fail("制作过程节点端口格式不正确", 502);
-          const handleIds = new Set<string>();
-          for (const handle of node.handles) {
-            const dataTypes = Array.isArray(handle?.dataType) ? handle.dataType : [handle?.dataType];
-            if (!handle || typeof handle.id !== "string" || !handle.id.trim() || handleIds.has(handle.id)
-              || !["source", "target"].includes(handle.type) || (handle.label !== undefined && typeof handle.label !== "string")
-              || !dataTypes.length || dataTypes.some(type => typeof type !== "string" || !type.split(",").some(part => part.trim()))) fail("制作过程节点端口格式不正确", 502);
-            handleIds.add(handle.id);
-          }
-        }
-        nodes.set(node.id, node);
-      }
-      const checked = new Set<string>();
-      for (const node of canvas.nodes) {
-        const ancestors = new Set<string>();
-        let current: typeof node | undefined = node;
-        while (current && !checked.has(current.id)) {
-          if (ancestors.has(current.id)) fail("制作过程分组存在循环", 502);
-          ancestors.add(current.id);
-          if (current.parentNode !== undefined && nodes.get(current.parentNode)?.kind !== "group") fail("制作过程分组不存在", 502);
-          current = current.parentNode === undefined ? undefined : nodes.get(current.parentNode);
-        }
-        for (const id of ancestors) checked.add(id);
-      }
-      const edgeIds = new Set<string>();
-      for (const edge of canvas.edges) {
-        if (!edge || typeof edge.id !== "string" || !edge.id || edgeIds.has(edge.id) || !nodes.has(edge.source) || !nodes.has(edge.target)) fail("制作过程连线格式不正确", 502);
-        const source = nodes.get(edge.source)!;
-        const target = nodes.get(edge.target)!;
-        if (source.kind === "group" || target.kind === "group") fail("制作过程分组不能连接端口", 502);
-        for (const [node, id, type, fallback] of [[source, edge.sourceHandle, "source", "out"], [target, edge.targetHandle, "target", "in"]] as const) {
-          if (id !== undefined && (typeof id !== "string" || !id.trim()
-            || (node.handles === undefined ? id !== fallback : !node.handles.some(handle => handle.id === id && handle.type === type)))) fail("制作过程连线端口不存在或方向不正确", 502);
-          if (id === undefined && node.handles !== undefined && !node.handles.some(handle => handle.type === type)) fail("制作过程连线端口不存在或方向不正确", 502);
-        }
-        edgeIds.add(edge.id);
-      }
-    }
-    return process;
-  }
-
-  async getExploreDownload(projectId: string, options?: RequestOptions): Promise<{ downloadUrl: string }> {
-    validateExploreId(projectId);
-    const download = await this.request<{ downloadUrl: string }>({ method: "POST", path: "/v1/explore/getDownload", data: { projectId }, signal: options?.signal });
-    if (!isExploreUrl(download?.downloadUrl) || new URL(download.downloadUrl).protocol !== "https:") fail("项目下载地址无效", 502);
-    return download;
-  }
-
-  async getSponsorList(options?: RequestOptions): Promise<Sponsor[]> {
-    const sponsors = await this.request<Sponsor[]>({ method: "POST", path: "/web/sponsor/getSponsorList", data: null, signal: options?.signal });
-    if (!Array.isArray(sponsors) || sponsors.some(item => !item || !Number.isSafeInteger(item.id) || item.id < 1
-      || typeof item.name !== "string" || typeof item.logoUrl !== "string" || typeof item.readme !== "string")) fail("赞助商响应格式不正确", 502);
-    return sponsors;
-  }
-
-  async getExploreUploadSignature(params: ExploreUploadSignatureParams, options: AuthenticatedOptions): Promise<ExploreUploadSignature> {
-    const data = await this.request<ExploreUploadSignature>({
-      ...authenticated(options), method: "POST", path: "/web/toonflow/explore/getUploadSignature", data: params,
-    });
-    const contentTypes: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", webm: "video/webm", zip: "application/zip" };
-    const extension = params.fileName.split(".").at(-1)?.toLowerCase() ?? "";
-    if (!data || !isExploreUrl(data.uploadUrl) || new URL(data.uploadUrl).protocol !== "https:"
-      || typeof data.fileKey !== "string" || !data.fileKey.startsWith(`toonflow/explore/${params.kind}/`) || data.fileKey.length > 512
-      || !contentTypes[extension] || data.contentType !== contentTypes[extension]) fail("作品上传签名格式不正确", 502);
-    return data;
-  }
-
-  async uploadExploreProject(params: UploadExploreProjectParams, options: AuthenticatedOptions): Promise<ExploreSubmission> {
-    const data = await this.request<ExploreSubmission>({
-      ...authenticated(options), method: "POST", path: "/web/toonflow/explore/uploadProject", data: params, timeout: 60000,
-    });
-    if (!data || !Number.isSafeInteger(data.id) || data.id < 1 || data.state !== 0) fail("作品提交响应格式不正确", 502);
-    return data;
-  }
-
-  async getAdvertisements(options?: RequestOptions): Promise<HomeAdvertisements> {
-    const data = await this.request<{ banner: unknown; banners?: unknown; bannerMode?: unknown; bannerInterval?: unknown; sidebar: unknown }>({
-      method: "POST", path: "/web/toonflow/home/getAdvertisements", signal: options?.signal,
-    });
-    if (!data || typeof data !== "object" || Array.isArray(data)) fail("首页广告响应格式不正确", 502);
-    const now = Date.now();
-    function parseAdvertisement(value: unknown, requireImage = false): HomeAdvertisement | null {
-      const parsed = homeAdvertisement.safeParse(value);
-      if (!parsed.success) return null;
-      const advertisement = parsed.data;
-      if (advertisement.endsAt && advertisement.endsAt <= now) return null;
-      if ((requireImage || advertisement.appearance?.mode === "image") && !advertisement.imageUrl) return null;
-      return advertisement;
-    }
-    // ACT: 新接口的空数组表示明确清空；只有旧接口缺少 banners 时才回退单条。
-    if (data.banners !== undefined && !Array.isArray(data.banners)) fail("顶部横幅响应格式不正确", 502);
-    const banners = (Array.isArray(data.banners) ? data.banners : [data.banner])
-      .slice(0, 10).map(item => parseAdvertisement(item)).filter((item): item is HomeAdvertisement => item !== null);
-    const sidebar = Array.isArray(data.sidebar) ? data.sidebar : [data.sidebar];
-    return {
-      banner: banners[0] ?? null,
-      banners,
-      bannerMode: data.bannerMode === "stack" ? "stack" : "carousel",
-      bannerInterval: typeof data.bannerInterval === "number" && Number.isInteger(data.bannerInterval) && data.bannerInterval >= 2 && data.bannerInterval <= 60 ? data.bannerInterval : 5,
-      sidebar: sidebar.slice(0, 10).map(item => parseAdvertisement(item, true)).filter((item): item is HomeAdvertisement => item !== null),
-    };
   }
 }

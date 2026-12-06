@@ -59,13 +59,11 @@ import {
   IconPhotoVideo,
   IconBuildingStore,
   IconInfoCircle,
-  IconCode,
   IconPlugConnected,
   IconUserCog,
   IconSubtitlesAi,
   IconDevices,
   IconUserCircle,
-  IconUsersGroup,
 } from "@tabler/icons-vue";
 
 const router = useRouter();
@@ -98,16 +96,14 @@ const allSettingsPanels = [
     groupLabel: "其他",
     component: defineAsyncComponent(() => import("./panels/personalization/index.vue")),
   },
-  { id: "developer", label: "开发者选项", icon: IconCode, component: defineAsyncComponent(() => import("./panels/developer/index.vue")) },
-  { id: "multiTenant", label: "多租户能力", icon: IconUsersGroup, component: defineAsyncComponent(() => import("./panels/multiTenant/developmentNotice.vue")) },
   { id: "about", label: "关于", icon: IconInfoCircle, component: defineAsyncComponent(() => import("./panels/about/index.vue")) },
 ];
 const settingsPanels = computed(() => allSettingsPanels.filter(item => {
   if (!publicWeb.value && ["languageModel", "mediaModel"].includes(item.id)) return false;
   if (item.id === "account") return publicWeb.value;
   if (publicWeb.value && currentUser.value?.role === "user") return ["general", "about"].includes(item.id);
-  if (publicWeb.value && ["multiTenant", "deviceLink", "mcp", "developer", "pluginMarket"].includes(item.id)) return false;
-  return !multiTenantEnabled.value || !["languageModel", "mediaModel", "developer"].includes(item.id);
+  if (publicWeb.value && ["deviceLink", "mcp", "pluginMarket"].includes(item.id)) return false;
+  return !multiTenantEnabled.value || !["languageModel", "mediaModel"].includes(item.id);
 }));
 const activePanel = shallowRef(settingsPanels.value[0]!);
 const visible = defineModel<boolean>({ default: false });

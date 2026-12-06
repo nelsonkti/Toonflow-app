@@ -33,7 +33,7 @@
             <el-button tag="a" text :icon="IconBug" href="https://docs.qq.com/smartsheet/form/EmvmQBrmlPmr%2Fss_vsqk2v%2FvhiGzE?tab=ss_vsqk2v" target="_blank" rel="noopener noreferrer" title="秀影需求/BUG反馈表" @click="helpVisible = false">
               汇报 BUG
             </el-button>
-            <el-button text :icon="IconBrandWechat" @click="showContact('community')">加入交流群</el-button>
+            <el-button text :icon="IconBrandWechat" @click="showContact('community')">关注公众号</el-button>
             <el-button text :icon="IconBriefcase" @click="showContact('business')">商务合作</el-button>
           </div>
         </el-popover>
@@ -42,7 +42,8 @@
   </template>
   <el-dialog v-if="hasHelp" v-model="contactVisible" :title="translate(contactInfo.title)" width="min(360px, calc(100vw - 32px))" alignCenter appendToBody>
     <div class="contactContent">
-      <q-r-code :value="contactInfo.url" :size="192" type="svg" color="#000000" bgColor="#ffffff" borderless role="img" :aria-label="`${translate(contactInfo.title)}二维码`" />
+      <img v-if="contactType === 'community'" class="contactImage" :src="officialAccountQr" :alt="translate('微信公众号二维码')" />
+      <q-r-code v-else :value="contactInfo.url" :size="192" type="svg" color="#000000" bgColor="#ffffff" borderless role="img" :aria-label="`${translate(contactInfo.title)}二维码`" />
       <p class="contactTip">{{ translate(contactInfo.tip) }}</p>
     </div>
   </el-dialog>
@@ -53,6 +54,7 @@ import { markMessages, translate } from "@toonflow/i18n/vue";
 import { computed, ref, watch } from "vue";
 import { IconPointer, IconHandStop, IconMarquee2, IconPlus, IconSearch, IconFolders, IconHelp, IconBook, IconBug, IconBrandWechat, IconBriefcase } from "@tabler/icons-vue";
 import { QRCode } from "tdesign-vue-next";
+import officialAccountQr from "@toonflow/assets/wechatOfficialAccount.jpg";
 import { touchScreen } from "@/lib/platform";
 import { currentUser } from "@/stores/multiTenant";
 
@@ -81,14 +83,14 @@ const contactVisible = ref(false);
 const contactType = ref<"community" | "business">("community");
 const contacts = markMessages({
   community: {
-    title: "加入交流群",
-    url: "https://work.weixin.qq.com/u/vc66e4c7f8432af0d8?v=5.0.13.84802&bb=c03c3ad130",
-    tip: "秀影是一个持续进化的 AI 创作工作台。欢迎文明交流、友善反馈；回复可能需要一些时间，请避免责问或命令式沟通，感谢你的理解与尊重。",
+    title: "关注公众号",
+    url: "",
+    tip: "扫码关注秀影微信公众号，获取使用技巧与更新动态。回复可能需要一些时间，感谢你的理解与尊重。",
   },
   business: {
     title: "商务合作",
     url: "https://work.weixin.qq.com/u/vc66e4c7f8432af0d8?v=5.0.13.84802&bb=c03c3ad130",
-    tip: "此联系方式仅用于商务合作接洽，不提供问题答疑。使用问题欢迎在交流群交流，需求与 BUG 可通过反馈表提交。感谢理解。",
+    tip: "此联系方式仅用于商务合作接洽，不提供问题答疑。使用问题欢迎关注公众号或通过反馈表提交。感谢理解。",
   },
 });
 const contactInfo = computed(() => contacts[contactType.value]);
@@ -143,6 +145,14 @@ function showContact(type: "community" | "business") {
   flex-direction: column;
   align-items: center;
   gap: 16px;
+
+  .contactImage {
+    display: block;
+    width: 192px;
+    height: 192px;
+    object-fit: contain;
+    border-radius: var(--ui-radius);
+  }
 
   .contactTip {
     margin: 0;

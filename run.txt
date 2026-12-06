@@ -1,5 +1,17 @@
 # 首次从源码启动画布生图/视频，或修改这三个插件后，在项目根目录运行一次：
 NODE_ENV=dev bun run --filter '@toonflow/tool-canvas' --filter '@toonflow/node-image-generation' --filter '@toonflow/node-video-generation' build
+NODE_ENV=dev bun run --filter '@toonflow/node-video' build
+cd packages/nodes/videoNode && NODE_ENV=dev bun --bun vite build
+
+
+
+Windows：
+$env:NODE_ENV="dev"; bun run --filter '@toonflow/tool-canvas' --filter '@toonflow/node-image-generation' --filter '@toonflow/node-video-generation' build
+
+$env:NODE_ENV="dev"; bun run --filter '@toonflow/node-video' build
+
+$env:NODE_ENV="dev"; bun --bun --cwd packages/nodes/videoNode vite build
+
 
 bun run dev:server
 http://localhost:3000
