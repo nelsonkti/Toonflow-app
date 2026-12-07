@@ -9,14 +9,18 @@ import type {
 const pluginTypes: PluginType[] = ["node", "tool", "skill", "agent", "ext"];
 
 // 发现插件列表改为从 new-api 拉取。new-api 已把插件包落盘并分发稳定直链，
-// 安装/下载流程复用原有 link 逻辑，这里只替换列表来源。默认指向与 Web 端相同的
-// 生产地址，可用 NEX_API_SERVER_ORIGIN 覆盖。
-const xiuyingCatalogBaseUrl = (process.env.NEX_API_SERVER_ORIGIN?.trim() || "https://nexapi.ehytech.com").replace(/\/+$/, "");
+// 安装/下载流程复用原有 link 逻辑，这里只替换列表来源。
+// 地址优先取 NEX_API_SERVER_ORIGIN；未配置时按环境回退：开发用本地 new-api，
+// 生产用线上地址，与 Web 端 sottoBilling 的约定保持一致。
+const xiuyingCatalogBaseUrl = (process.env.NEX_API_SERVER_ORIGIN?.trim()
+  || (process.env.NODE_ENV === "dev" ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com")).replace(/\/+$/, "");
 
 async function fetchXiuyingCatalog(body: Record<string, unknown>, signal?: AbortSignal) {
+  type CatalogPayload = { code?: unknown; message?: unknown; data?: { list?: unknown; total?: unknown } };
   const timeout = AbortSignal.timeout(20000);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  let response: Response | undefined;
+  let response: Response;
+  let payload: CatalogPayload | null = null;
   try {
     response = await fetch(`${xiuyingCatalogBaseUrl}/api/xiuying/plugins/discover`, {
       method: "POST",
@@ -24,18 +28,25 @@ async function fetchXiuyingCatalog(body: Record<string, unknown>, signal?: Abort
       headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const payload = await response.json() as { code?: unknown; message?: unknown; data?: { list?: unknown; total?: unknown } } | null;
-    if (!response.ok || payload?.code !== 200 || !payload.data || !Array.isArray(payload.data.list)) {
-      const detail = typeof payload?.message === "string" && payload.message.trim() ? payload.message : "插件市场列表格式不正确";
-      fail(detail, response.ok ? 502 : response.status);
-    }
-    return { list: payload.data.list, total: payload.data.total };
+    payload = await response.json().catch(() => null) as CatalogPayload | null;
   } catch (error) {
     if (signal?.aborted) fail("请求已取消", 499);
     if (timeout.aborted) fail("插件市场请求超时，请重试", 504);
     if (error instanceof Error && "status" in error) throw error;
-    fail("插件市场请求失败，请检查网络连接", 502);
+    fail(`插件市场请求失败：无法连接 ${xiuyingCatalogBaseUrl}，请检查 new-api 地址或网络连接`, 502);
   }
+  // 非 2xx：透传 new-api 的错误信息，便于定位（如未部署/未导入/地址错误）。
+  if (!response.ok) {
+    const detail = typeof payload?.message === "string" && payload.message.trim()
+      ? payload.message
+      : `插件市场请求失败（HTTP ${response.status}）`;
+    fail(detail, response.status >= 400 && response.status <= 599 ? response.status : 502);
+  }
+  const data = payload?.data;
+  if (payload?.code !== 200 || !data || !Array.isArray(data.list)) {
+    fail(typeof payload?.message === "string" && payload.message.trim() ? payload.message : "插件市场列表格式不正确", 502);
+  }
+  return { list: data.list, total: data.total };
 }
 
 const vendorKind = z.enum(["language", "media"]);
