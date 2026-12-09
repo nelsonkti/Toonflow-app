@@ -6,8 +6,10 @@ import type { DesktopRuntime, desktopUpdateAttempt, updateSnapshot } from "@/typ
 import { msg, translateError, translateMessage } from "@/lib/i18n";
 import { messageError } from "@toonflow/i18n/errors";
 
+const nexApiServerOrigin = (process.env.NEX_API_SERVER_ORIGIN?.trim()
+  || (process.env.NODE_ENV === "dev" ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com")).replace(/\/+$/, "");
 const updateBaseUrls = {
-  official: "https://api.toonflow.net/web/version/desktopUpdates",
+  official: `${nexApiServerOrigin}/api/xiuying/desktop`,
   github: "https://github.com/HBAI-Ltd/Toonflow-app/releases/latest/download",
 };
 const updateRuntimeId = crypto.randomUUID();

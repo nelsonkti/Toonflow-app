@@ -19,3 +19,9 @@ http://localhost:3000
 bun run --filter '@toonflow/web' build
 bun run dev:web -- --host 0.0.0.0 --port 5173
 http://localhost:5173
+
+
+
+
+bun run publish <产物目录> /mnt/cos/xiuying/desktop
+

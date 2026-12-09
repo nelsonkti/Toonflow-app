@@ -22,9 +22,10 @@ bun run start
 
 ```powershell
 bun run publish <桌面构建产物目录>
+bun run publish <桌面构建产物目录> <秀影存储根>/desktop
 ```
 
-参数必须是包含且仅包含一个 `*-update.json` 的目录。清单的 `platform`（`win`、`macos`、`linux`）、`arch`（`x64`、`arm64`）必须与文件名前缀一致。六种桌面目标统一读取 `artifact.file` 指定的同前缀 `.tar.zst` 归档，不再接受旧 SDK 缺少 `artifact` 的清单。旧版 Intel Mac 客户端首次迁移到统一 SDK 版本时，须下载完整 PKG 覆盖安装，不能通过旧版增量更新直接迁移。
+参数必须是包含且仅包含一个 `*-update.json` 的目录。发布到 new-api 时，第二个参数指向 `<XIUYING_STORAGE_PATH>/desktop`，客户端通过 `/api/xiuying/desktop` 读取。清单的 `platform`（`win`、`macos`、`linux`）、`arch`（`x64`、`arm64`）必须与文件名前缀一致。六种桌面目标统一读取 `artifact.file` 指定的同前缀 `.tar.zst` 归档，不再接受旧 SDK 缺少 `artifact` 的清单。旧版 Intel Mac 客户端首次迁移到统一 SDK 版本时，须下载完整 PKG 覆盖安装，不能通过旧版增量更新直接迁移。
 
 发布器同时复制同平台、渠道前缀的 `.patch` 和 Electrobun 2.0.7 的 `*-checksum.json`，保留旧补丁，最后原子替换 `*-update.json`。校验清单的 `hash` 对应本次构建，`tarSha256` 和 `tarSize` 对应解压后的 TAR。发布无校验清单的旧产物时，如果公开目录已存在其他构建的同名校验文件，发布会在写入前停止。
 

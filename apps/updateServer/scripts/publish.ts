@@ -3,8 +3,9 @@ import { file } from "@toonflow/file/bun";
 import { dirname, join, resolve } from "node:path";
 
 const args = process.argv.slice(2);
-if (args.length !== 1) throw new Error("用法：bun run publish <产物目录>");
+if (args.length < 1 || args.length > 2) throw new Error("用法：bun run publish <产物目录> [目标目录]；目标目录通常为 new-api 的 <秀影存储根>/desktop");
 const artifactDir = resolve(args[0]!);
+const targetDir = args[1] ? resolve(args[1]!) : undefined;
 const serverDir = resolve(import.meta.dir, "..");
 const names = readdirSync(artifactDir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name);
 const manifests = names.filter((name) => name.endsWith("-update.json"));
@@ -25,7 +26,9 @@ if (typeof manifest.hash !== "string" || !manifest.hash) throw new Error("更新
 if (typeof archiveName !== "string" || !archiveName.startsWith(prefix) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.tar\.zst$/.test(archiveName) || !names.includes(archiveName)) {
   throw new Error("更新清单引用的同前缀 .tar.zst 归档不存在或文件名无效");
 }
-const publicDir = join(serverDir, "public");
+const publicDir = targetDir ?? join(serverDir, "public");
+// 发布到 new-api 存储目录时，历史快照放在子目录中，保持对外只暴露平铺文件。
+const releasesRoot = targetDir ? join(targetDir, ".releases") : join(serverDir, "releases");
 const files = [archiveName, ...names.filter((name) => name.startsWith(prefix) && name.endsWith(".patch"))];
 const checksumName = `${prefix}checksum.json`;
 const hasChecksum = names.includes(checksumName);
@@ -57,7 +60,7 @@ if (manifest.platform === "linux" && manifest.deb) {
 if (files.some((name) => !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name))) throw new Error("补丁文件名无效");
 const targetFolder = manifest.platform === "win" ? manifest.arch === "x64" ? "" : "windowsArm64"
   : `${manifest.platform === "macos" ? "mac" : "linux"}${manifest.arch === "x64" ? "X64" : "Arm64"}`;
-const releasesDir = join(serverDir, "releases", targetFolder);
+const releasesDir = join(releasesRoot, targetFolder);
 const releaseDir = join(releasesDir, version);
 mkdirSync(publicDir, { recursive: true });
 mkdirSync(releasesDir, { recursive: true });
