@@ -65,15 +65,14 @@ defineExpose({ selecting: computed(() => !!folderPicker.value?.selecting) });
   margin-inline: auto;
   padding: 16px 18px 12px;
   border: 1px solid color-mix(in srgb, var(--el-text-color-primary) 12%, transparent);
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--el-bg-color-overlay) 78%, transparent);
-  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 45%), inset 0 1px 0 color-mix(in srgb, var(--el-text-color-primary) 6%, transparent);
-  backdrop-filter: blur(16px);
+  border-radius: calc(var(--ui-radius) * 2);
+  background: var(--el-bg-color-overlay);
+  box-shadow: 0 6px 20px rgb(16 24 40 / 6%);
   transition: border-color 0.2s, box-shadow 0.2s;
 
   &:focus-within {
     border-color: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
-    box-shadow: 0 30px 60px -30px rgb(0 0 0 / 45%), 0 0 0 4px color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+    box-shadow: 0 6px 20px rgb(16 24 40 / 6%), 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
   }
 
   @media (prefers-reduced-motion: reduce) { transition: none; }
@@ -150,16 +149,16 @@ defineExpose({ selecting: computed(() => !!folderPicker.value?.selecting) });
       margin-inline-start: auto;
       padding: 0 18px;
       border: 0;
-      border-radius: 999px;
-      background: var(--el-text-color-primary);
-      color: var(--el-bg-color);
+      border-radius: var(--ui-radius-large);
+      background: var(--el-color-primary);
+      color: var(--el-color-white);
       font: inherit;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      transition: opacity 0.2s, transform 0.2s;
+      transition: opacity 0.2s, background-color 0.15s;
 
-      &:hover:not(:disabled) { transform: translateY(-1px); }
+      &:hover:not(:disabled) { background: var(--el-color-primary-dark-2); }
       &:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 3px; }
       &:disabled { cursor: not-allowed; opacity: 0.32; }
 

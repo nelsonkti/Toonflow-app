@@ -12,7 +12,7 @@
       <template #dropdown>
         <el-dropdown-menu>
           <el-dropdown-item class="accountMenuItem" :icon="IconSettings" command="settings">设置</el-dropdown-item>
-          <el-dropdown-item v-if="!publicWeb" class="accountMenuItem" :class="{ connected: deviceHubEnabled || mobileConnection.online === true }" command="deviceLink" :icon="deviceHubEnabled || mobileConnection.mode === 'remote' ? IconDeviceDesktop : IconQrcode">
+          <el-dropdown-item v-if="showDeviceLink && !publicWeb" class="accountMenuItem" :class="{ connected: deviceHubEnabled || mobileConnection.online === true }" command="deviceLink" :icon="deviceHubEnabled || mobileConnection.mode === 'remote' ? IconDeviceDesktop : IconQrcode">
             <span>{{ mobileConnectionLabel }}</span>
           </el-dropdown-item>
           <el-dropdown-item v-if="loggedIn" class="accountMenuItem" :icon="IconLogout" command="logout" :disabled="loggingOut">退出秀影</el-dropdown-item>
@@ -39,6 +39,7 @@ import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { getSottoSession, logoutSottoSession, sottoSessionEvent, type SottoSession } from "@/lib/sottoBilling";
 import { desktopUpdateAction, desktopUpdateSnapshot, hasDesktopUpdate } from "@/stores/desktopUpdate";
 import { deviceHubEnabled, mobileConnection, mobileConnectionLabel } from "@/lib/mobile";
+import { showDeviceLink } from "@/lib/platform";
 
 defineProps<{ collapsed: boolean }>();
 const emit = defineEmits<{ openSettings: []; openAccount: []; openUpdate: []; openDeviceLink: [] }>();
@@ -108,6 +109,7 @@ onBeforeUnmount(() => {
     color: var(--el-text-color-primary);
     font: inherit;
     font-size: 13px;
+    line-height: 1.6;
     text-align: start;
     cursor: pointer;
 
@@ -117,7 +119,15 @@ onBeforeUnmount(() => {
       min-width: 0;
       gap: 4px;
 
-      .accountName { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+      .accountName {
+        min-width: 0;
+        overflow: hidden;
+        padding-block: 1px;
+        font-size: 14px;
+        font-weight: 500;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .accountBalance { display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--el-text-color-secondary); font-size: 12px; font-variant-numeric: tabular-nums; span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
     }
     .accountChevron, .moreIcon { flex-shrink: 0; color: var(--el-text-color-secondary); }

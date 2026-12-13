@@ -10,7 +10,7 @@
       </div>
 
       <footer class="pageFooter">
-        <el-button class="deviceLink" size="small" :icon="IconDevices" @click="mobileConnectVisible = true">{{ mobileConnectionLabel }}</el-button>
+        <el-button v-if="showDeviceLink" class="deviceLink" size="small" :icon="IconDevices" @click="mobileConnectVisible = true">{{ mobileConnectionLabel }}</el-button>
         <p>© {{ new Date().getFullYear() }} 秀影 · 保留所有权利。</p>
       </footer>
     </section>
@@ -21,7 +21,7 @@
         <span class="artName">秀影</span>
       </div>
     </div>
-    <mobileConnect v-model="mobileConnectVisible" />
+    <mobileConnect v-if="showDeviceLink" v-model="mobileConnectVisible" />
   </main>
 </template>
 
@@ -37,6 +37,7 @@ import logoUrl from "@toonflow/assets/sottoLogo.png";
 import bg from "./bg.vue";
 import languageSelect from "@/components/languageSelect.vue";
 import { mobileConnectionLabel } from "@/lib/mobile";
+import { showDeviceLink } from "@/lib/platform";
 import { getSottoSession } from "@/lib/sottoBilling";
 
 const accountPanel = defineAsyncComponent(() => import("@/components/settings/panels/account/index.vue"));

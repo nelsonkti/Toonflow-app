@@ -22,7 +22,10 @@ export async function createCreationApp(session: UserSession): Promise<App<Eleme
     await refreshDesktopPolicy();
     app.onUnmount(observeDesktopPolicy());
   }
-  if (!session.publicWeb && !multiTenantEnabled.value) app.onUnmount((await import("@/stores/sottoCatalog")).registerCreativeCatalog());
+  if (!session.publicWeb && !multiTenantEnabled.value) {
+    const { registerCreativeCatalog } = await import("@/stores/sottoCatalog");
+    app.onUnmount(await registerCreativeCatalog());
+  }
   const pluginServer = createPluginServerHost();
   app.provide(pluginServerKey, pluginServer.createServer);
   app.onUnmount(pluginServer.dispose);

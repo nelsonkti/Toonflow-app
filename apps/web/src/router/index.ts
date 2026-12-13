@@ -2,6 +2,8 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import { useHelloStore } from "@/stores/hello";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { publicWeb } from "@/stores/multiTenant";
+import { creativeLoginRequired } from "@/stores/sottoCatalog";
+import { getSottoSession } from "@/lib/sottoBilling";
 import { adminRoute } from "@/pages/multiTenant/router";
 const accountPage = () => import("@/pages/account/index.vue");
 const router = createRouter({
@@ -13,7 +15,8 @@ const router = createRouter({
     },
     {
       path: "/hello",
-      beforeEnter: async () => publicWeb.value || await useHelloStore().load() ? { path: "/home", replace: true } : true,
+      beforeEnter: async (_to, from) => publicWeb.value || (!from.matched.length && (creativeLoginRequired.value || getSottoSession()))
+        || await useHelloStore().load() ? { path: "/home", replace: true } : true,
       component: () => import("@/pages/hello/index.vue"),
     },
     {

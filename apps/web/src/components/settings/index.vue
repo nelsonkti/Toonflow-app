@@ -53,7 +53,7 @@ import { hasDesktopUpdate } from "@/stores/desktopUpdate";
 import { multiTenantEnabled } from "@/stores/settings";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import http from "@/lib/http";
-import { isMobile } from "@/lib/platform";
+import { isMobile, showDeviceLink } from "@/lib/platform";
 import {
   IconSettings,
   IconPhotoVideo,
@@ -86,7 +86,7 @@ const allSettingsPanels = [
     component: defineAsyncComponent(() => import("./panels/pluginMarket/index.vue")),
   },
   { id: "mcp", label: "MCP", icon: IconPlugConnected, groupLabel: "通讯", component: defineAsyncComponent(() => import("./panels/mcp/index.vue")) },
-  ...(!isMobile
+  ...(showDeviceLink && !isMobile
     ? [{ id: "deviceLink", label: "设备互联", icon: IconDevices, component: defineAsyncComponent(() => import("./panels/deviceLink/index.vue")) }]
     : []),
   {

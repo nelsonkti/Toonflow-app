@@ -56,7 +56,7 @@
     <!-- 素材库自带内部滚动，需要确定高度，所以与滚动区占同一格，而不放进滚动区。 -->
     <assetsPage v-if="visited.has('assets') && currentUser?.role !== 'user'" v-show="activeSection === 'assets'" :active="activeSection === 'assets'" />
     <settings ref="settingsDialog" v-model="settingsVisible" />
-    <mobileConnect v-if="!publicWeb" v-model="mobileConnectVisible" />
+    <mobileConnect v-if="showDeviceLink && !publicWeb" v-model="mobileConnectVisible" />
     <workspacePicker ref="relocationPicker" hideTrigger />
   </div>
 </template>
@@ -74,6 +74,7 @@ import { currentUser, publicWeb } from "@/stores/multiTenant";
 import { creativeLoginRequired } from "@/stores/sottoCatalog";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { waitForControlValue } from "@/lib/mcpControl";
+import { showDeviceLink } from "@/lib/platform";
 import settings from "@/components/settings/index.vue";
 import workspacePicker from "./workspacePicker.vue";
 import homeAccount from "./homeAccount.vue";

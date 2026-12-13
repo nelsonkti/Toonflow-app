@@ -19,6 +19,7 @@ export const actualPlatform = {
 export const platformSimulation = platformSimulationValues.find(value => value === parameters.get("simulatePlatform")) ?? "actual";
 export const isMobile = platformSimulation === "actual" ? actualPlatform.isMobile : platformSimulation === "mobile";
 export const isDesktop = platformSimulation === "actual" ? actualPlatform.isDesktop : platformSimulation === "windowsDesktop" || platformSimulation === "macDesktop";
+export const showDeviceLink = !isDesktop;
 export const isRemoteConnection = actualPlatform.isRemoteConnection;
 export const isLocalDesktop = isDesktop && !isRemoteConnection;
 export const isLocalMobile = isMobile && !isRemoteConnection;

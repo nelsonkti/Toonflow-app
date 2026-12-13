@@ -130,41 +130,75 @@ function stringList(value: unknown) {
   return [];
 }
 
-function readSession(): SottoSession | null {
-  try {
-    const raw = window.localStorage.getItem(sessionStorageKey) ?? window.localStorage.getItem(legacySessionStorageKey);
-    if (!raw) return null;
-    const value = JSON.parse(raw) as Partial<SottoSession>;
-    if (value.baseUrl !== defaultModelBaseUrl || !value.appAccessToken || !value.apiKey || !value.expiresAt || value.expiresAt <= Date.now()
-      || (typeof value.apiKeyExpiresAt === "number" && value.apiKeyExpiresAt > 0 && value.apiKeyExpiresAt <= Date.now())) {
-      window.localStorage.removeItem(sessionStorageKey);
-      window.localStorage.removeItem(legacySessionStorageKey);
-      return null;
-    }
-    const session = { ...value, baseUrl: defaultModelBaseUrl } as SottoSession;
-    if (!window.localStorage.getItem(sessionStorageKey)) window.localStorage.setItem(sessionStorageKey, JSON.stringify(session));
-    window.localStorage.removeItem(legacySessionStorageKey);
-    return session;
-  } catch {
-    return null;
-  }
+declare global {
+  interface Window { sottoDesktopFetch?: (path: string, init: RequestInit) => Promise<Response> }
 }
+
+const sessionScope = JSON.stringify([defaultModelBaseUrl, sottoAppId]);
+let currentSession: SottoSession | null = null;
 
 export function getSottoSession() {
-  return readSession();
+  return currentSession;
 }
 
-export function saveSottoSession(session: SottoSession | null) {
-  try {
-    if (session) window.localStorage.setItem(sessionStorageKey, JSON.stringify(session));
-    else {
-      window.localStorage.removeItem(sessionStorageKey);
-      window.localStorage.removeItem(legacySessionStorageKey);
-    }
-  } catch {
-    // Ignore storage failures and keep the in-memory session usable.
-  }
+export function isSottoStorageChange(event: StorageEvent) {
+  return !window.sottoDesktopFetch && event.storageArea === localStorage && [null, sessionStorageKey, legacySessionStorageKey].includes(event.key);
+}
+
+async function desktopStorage(value?: string | null): Promise<string | null> {
+  if (!window.sottoDesktopFetch) return null;
+  const response = await window.sottoDesktopFetch("storage", {
+    method: "POST", signal: AbortSignal.timeout(10000), headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scope: sessionScope, value }),
+  });
+  if (!response.ok) throw new Error("无法访问系统凭证库，请重试");
+  return (await response.json()).value;
+}
+
+function requestAuth(action: string, init: RequestInit) {
+  const path = `${encodeURIComponent(sottoAppId)}/${action}`;
+  return window.sottoDesktopFetch?.(path, init) ?? fetch(`${sottoApiUrl}/api/app-auth/${path}`, init);
+}
+
+async function readSession() {
+  const raw = await desktopStorage() ?? localStorage.getItem(sessionStorageKey) ?? localStorage.getItem(legacySessionStorageKey);
+  if (!raw) return null;
+  const value = JSON.parse(raw) as Partial<SottoSession>;
+  if (value?.baseUrl !== defaultModelBaseUrl || typeof value.appAccessToken !== "string" || !value.appAccessToken
+    || typeof value.apiKey !== "string" || !value.apiKey) return null;
+  return value as SottoSession;
+}
+
+function publishSession(session: SottoSession | null) {
+  currentSession = session;
   window.dispatchEvent(new Event(sottoSessionEvent));
+}
+
+export async function saveSottoSession(session: SottoSession | null) {
+  if (window.sottoDesktopFetch) {
+    await desktopStorage(session ? JSON.stringify({ ...session, models: [] }) : null);
+    localStorage.removeItem(sessionStorageKey);
+  } else if (session) localStorage.setItem(sessionStorageKey, JSON.stringify(session));
+  else localStorage.removeItem(sessionStorageKey);
+  localStorage.removeItem(legacySessionStorageKey);
+  publishSession(session);
+}
+
+export async function restoreSottoSession(signal: AbortSignal) {
+  const session = await readSession();
+  if (signal.aborted) return;
+  if (!session) return publishSession(null);
+  const data = await requestSotto<Record<string, unknown>>("/session", session, { signal });
+  if (signal.aborted) return;
+  const user = data?.user;
+  if (data?.app_id !== sottoAppId || !isRecord(user) || typeof user.id !== "number" || user.id <= 0
+    || typeof user.username !== "string" || typeof data.expires_at !== "number") throw new Error("登录信息返回不完整，请重试");
+  session.user = { id: user.id, username: user.username, displayName: typeof user.display_name === "string" ? user.display_name : user.username };
+  session.expiresAt = data.expires_at * 1000;
+  session.account = currentSession?.appAccessToken === session.appAccessToken ? currentSession.account : session.account ?? normalizeAccount({});
+  if (localStorage.getItem(legacySessionStorageKey) || (window.sottoDesktopFetch && localStorage.getItem(sessionStorageKey))) {
+    await saveSottoSession(session);
+  } else publishSession(session);
 }
 
 function errorMessage(payload: Record<string, unknown>, fallback: string, status: number) {
@@ -182,18 +216,14 @@ function billingSignal(signal?: AbortSignal | null) {
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-function clearCurrentSession(session: SottoSession) {
-  const stored = getSottoSession();
-  if (!stored || stored.appAccessToken === session.appAccessToken) saveSottoSession(null);
+async function clearCurrentSession(session: SottoSession) {
+  const stored = await readSession();
+  if (stored?.appAccessToken === session.appAccessToken) await saveSottoSession(null);
 }
 
 async function requestSotto<T>(path: string, session: SottoSession, init: RequestInit = {}) {
   if (!session.appAccessToken) throw new Error("请先连接秀影创作账户");
-  if (session.expiresAt <= Date.now() || (session.apiKeyExpiresAt > 0 && session.apiKeyExpiresAt <= Date.now())) {
-    clearCurrentSession(session);
-    throw createRequestError("秀影登录已过期，请重新扫码登录", 401);
-  }
-  const response = await fetch(`${sottoApiUrl}/api/apps/${encodeURIComponent(sottoAppId)}${path}`, {
+  const options: RequestInit = {
     ...init,
     signal: billingSignal(init.signal),
     headers: {
@@ -203,17 +233,22 @@ async function requestSotto<T>(path: string, session: SottoSession, init: Reques
       ...init.headers,
     },
     cache: "no-store",
-  });
-  const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+  };
+  const response = await (path === "/session" ? requestAuth("session", options)
+    : fetch(`${sottoApiUrl}/api/apps/${encodeURIComponent(sottoAppId)}${path}`, options));
+  const payload = (await response.json().catch(() => null) ?? {}) as Record<string, unknown>;
   if (!response.ok || payload.success !== true || payload.data === undefined) {
-    if (response.status === 401) clearCurrentSession(session);
+    if (response.status === 401 && !init.signal?.aborted && typeof payload.message === "string"
+      && ["Application access token is invalid", "Application access token is expired or revoked", "Application access token is required"].includes(payload.message)) {
+      await clearCurrentSession(session);
+    }
     throw createRequestError(errorMessage(payload, "秀影服务暂时不可用", response.status), response.status);
   }
   return payload.data as T;
 }
 
 export async function startSottoQrLogin(signal?: AbortSignal) {
-  const response = await fetch(`${sottoApiUrl}/api/app-auth/${encodeURIComponent(sottoAppId)}/wechat/qr/start`, {
+  const response = await requestAuth("wechat/qr/start", {
     method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", signal: billingSignal(signal),
   });
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
@@ -225,7 +260,7 @@ export async function startSottoQrLogin(signal?: AbortSignal) {
 }
 
 export async function pollSottoQrLogin(flowId: string, signal?: AbortSignal) {
-  const response = await fetch(`${sottoApiUrl}/api/app-auth/${encodeURIComponent(sottoAppId)}/wechat/qr/poll`, {
+  const response = await requestAuth("wechat/qr/poll", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ flow_id: flowId }), cache: "no-store", signal: billingSignal(signal),
   });
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
@@ -289,11 +324,11 @@ export async function getSottoAccount(session: SottoSession, signal?: AbortSigna
 
 export async function logoutSottoSession(session: SottoSession | null) {
   if (!session?.appAccessToken) {
-    saveSottoSession(null);
+    await saveSottoSession(null);
     return;
   }
   try {
-    await fetch(`${sottoApiUrl}/api/app-auth/${encodeURIComponent(sottoAppId)}/logout`, {
+    await requestAuth("logout", {
       method: "POST",
       headers: { Authorization: `Bearer ${session.appAccessToken}`, "X-Sotto-Client": sottoClientMarker },
       cache: "no-store",
@@ -302,7 +337,7 @@ export async function logoutSottoSession(session: SottoSession | null) {
   } catch {
     // 退出登录以本地清理为准，服务端注销失败不应把用户卡在已登录界面。
   } finally {
-    clearCurrentSession(session);
+    await clearCurrentSession(session);
   }
 }
 
@@ -371,7 +406,6 @@ export async function getSottoModels(session: SottoSession, signal?: AbortSignal
     headers: { Authorization: `Bearer ${session.apiKey}`, "X-Sotto-Client": sottoClientMarker,
       ...(window.sottoDesktopTarget ? { "X-Sotto-Desktop": window.sottoDesktopTarget } : {}) }, signal: billingSignal(signal), cache: "no-store",
   });
-  if (response.status === 401 && !signal?.aborted) clearCurrentSession(session);
   if (response.status === 426 && window.sottoDesktopTarget && !signal?.aborted) {
     const { refreshDesktopPolicy } = await import("@/stores/desktopPolicy");
     await refreshDesktopPolicy();

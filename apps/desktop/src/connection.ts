@@ -11,7 +11,7 @@ import { startAutomations, stopAutomations } from "@toonflow/server/agent/automa
 import { languageRequest, translateError, translateMessage } from "@toonflow/server/i18n";
 import { isEnabled, startMultiTenantRuntime, stopMultiTenantRuntime } from "@toonflow/server/multiTenant";
 
-export default async function createDesktopConnection(app: express.Express, directory: string, mcpEntry: string,
+export default async function createDesktopConnection(app: express.Express, directory: string, mcpEntry: string, sessionSecret: string,
   onNavigate: (port: number, remote: boolean, hostMode: boolean) => void, onError: (error: unknown) => void) {
   let current: { connection: Awaited<ReturnType<typeof createRemoteConnection>>; server: Server; sockets: Set<Socket>; port: number };
   let switching = false;
@@ -108,6 +108,38 @@ export default async function createDesktopConnection(app: express.Express, dire
         if (`${target.pathname}${target.search}` !== req.originalUrl) return void res.redirect(`${target.pathname}${target.search}`);
       }
       next();
+    });
+    gateway.use("/api/desktop/sotto", (req, res, next) => {
+      if (connection.remote || localOnly() || req.get("x-toonflow-session") !== sessionSecret) return void res.sendStatus(403);
+      next();
+    }, express.json({ limit: "8kb" }));
+    gateway.post("/api/desktop/sotto/storage", async (req, res) => {
+      const { scope, value } = req.body ?? {};
+      if (typeof scope !== "string" || !scope || (value != null && typeof value !== "string")) return void res.sendStatus(400);
+      const key = { service: "toonflow.sotto", name: new Bun.CryptoHasher("sha256").update(JSON.stringify([directory, scope])).digest("hex") };
+      try {
+        if (value === undefined) return void res.json({ value: await Bun.secrets.get(key) });
+        if (value === null) await Bun.secrets.delete(key);
+        else await Bun.secrets.set({ ...key, value });
+        res.json({ value: null });
+      } catch {
+        res.sendStatus(503);
+      }
+    });
+    gateway.all(/^\/api\/desktop\/sotto\/([a-z0-9-]+)\/(session|logout|wechat\/qr\/start|wechat\/qr\/poll)$/, async (req, res) => {
+      const action = req.params[1];
+      if (req.method !== (action === "session" ? "GET" : "POST")) return void res.sendStatus(405);
+      const api = process.env.NEX_API_SERVER_ORIGIN || (process.env.NODE_ENV === "dev" ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com");
+      try {
+        const response = await fetch(`${api}/api/app-auth/${req.params[0]}/${action}`, {
+          method: req.method, redirect: "error", signal: AbortSignal.timeout(15000),
+          headers: { Authorization: req.get("Authorization") ?? "", "X-Sotto-Client": "sotto-images", "Content-Type": "application/json" },
+          body: action === "wechat/qr/poll" ? JSON.stringify({ flow_id: req.body?.flow_id }) : undefined,
+        });
+        res.status(response.status).json(await response.json());
+      } catch {
+        res.status(502).json({ message: "暂时无法连接登录服务，请检查网络后重试" });
+      }
     });
     gateway.use("/api/connection", connection.router);
     gateway.use((req, res, next) => {

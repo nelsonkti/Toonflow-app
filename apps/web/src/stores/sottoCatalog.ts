@@ -1,6 +1,6 @@
 import { ref, watch } from "vue";
 import { forcedUpdate } from "@/stores/desktopPolicy";
-import { buildSottoProvider, getSottoModels, getSottoSession, saveSottoSession, sottoSessionEvent, xiuyingProviderId, type SottoModel } from "@/lib/sottoBilling";
+import { buildSottoProvider, getSottoModels, getSottoSession, isSottoStorageChange, restoreSottoSession, sottoSessionEvent, xiuyingProviderId, type SottoModel } from "@/lib/sottoBilling";
 import { saveSettings } from "@/stores/settings";
 import { imageParameterRules, mediaDurations } from "@/lib/creativeMedia";
 
@@ -8,6 +8,9 @@ export const creativeModels = ref<SottoModel[]>([]);
 export const catalogLoading = ref(false);
 export const catalogReady = ref(false);
 export const creativeLoginRequired = ref(false);
+export const sessionError = ref("");
+export const checkingSession = ref(false);
+let verification: AbortController | undefined;
 export const catalogError = ref("");
 let controller: AbortController | undefined;
 let lastToken: string | undefined;
@@ -26,11 +29,6 @@ export async function refreshCreativeCatalog() {
   const token = session?.appAccessToken;
   const changed = token !== lastToken;
   lastToken = token;
-  window.clearTimeout(expiryTimer);
-  if (session) {
-    const expiry = Math.min(session.expiresAt, session.apiKeyExpiresAt > 0 ? session.apiKeyExpiresAt : Infinity);
-    expiryTimer = window.setTimeout(() => { if (!getSottoSession()) saveSottoSession(null); else void refreshCreativeCatalog(); }, Math.min(2147483647, Math.max(0, expiry - Date.now())));
-  }
   if (changed || !session) creativeModels.value = [];
   catalogLoading.value = !!session;
   catalogReady.value = false;
@@ -69,31 +67,74 @@ export async function refreshCreativeCatalog() {
   } finally { if (!active.signal.aborted) catalogLoading.value = false; }
 }
 
-export function registerCreativeCatalog() {
+export async function verifyCreativeSession() {
+  if (verification || forcedUpdate.value) return;
+  const active = new AbortController();
+  verification = active;
+  checkingSession.value = true;
+  try {
+    await restoreSottoSession(active.signal);
+  } catch (error) {
+    if (active.signal.aborted) return;
+    sessionError.value = error instanceof Error && error.name === "TimeoutError" ? "登录验证超时，请重试"
+      : error instanceof TypeError ? "暂时无法验证登录状态，请检查网络后重试" : error instanceof Error ? error.message : "登录验证失败，请重试";
+    creativeLoginRequired.value = true;
+  } finally {
+    if (verification === active) {
+      checkingSession.value = false;
+      verification = undefined;
+    }
+  }
+}
+
+export async function registerCreativeCatalog() {
   const stopPolicy = watch(forcedUpdate, blocked => {
     if (blocked) {
+      verification?.abort();
       controller?.abort();
       catalogLoading.value = false;
       return;
     }
-    creativeLoginRequired.value = !getSottoSession();
-    void refreshCreativeCatalog();
+    void verifyCreativeSession();
   });
   const onSession = () => {
+    verification?.abort();
+    sessionError.value = "";
     const session = getSottoSession();
     creativeLoginRequired.value = !session;
-    if (session?.appAccessToken !== lastToken) void refreshCreativeCatalog();
+    window.clearTimeout(expiryTimer);
+    const remaining = session ? session.expiresAt - Date.now() : 0;
+    if (remaining > 0) expiryTimer = window.setTimeout(verifyCreativeSession, Math.min(2147483647, remaining));
+    if (!session || session.appAccessToken !== lastToken || (!catalogReady.value && !catalogLoading.value)) void refreshCreativeCatalog();
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (!isSottoStorageChange(event)) return;
+    verification?.abort();
+    verification = undefined;
+    void verifyCreativeSession();
+  };
+  let away = false;
+  const onLeave = () => { away = true; };
+  const onReturn = () => {
+    if (document.hidden) return onLeave();
+    if (!away) return;
+    away = false;
+    if (getSottoSession()) void verifyCreativeSession();
   };
   window.addEventListener(sottoSessionEvent, onSession);
-  window.addEventListener("storage", onSession);
-  window.addEventListener("focus", onSession);
-  creativeLoginRequired.value = !getSottoSession();
-  void refreshCreativeCatalog();
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("blur", onLeave);
+  window.addEventListener("focus", onReturn);
+  document.addEventListener("visibilitychange", onReturn);
+  await verifyCreativeSession();
   return () => {
     stopPolicy();
+    verification?.abort();
     controller?.abort(); window.clearTimeout(expiryTimer);
-    window.removeEventListener(sottoSessionEvent, onSession); window.removeEventListener("storage", onSession);
-    window.removeEventListener("focus", onSession);
+    window.removeEventListener(sottoSessionEvent, onSession); window.removeEventListener("storage", onStorage);
+    window.removeEventListener("blur", onLeave);
+    window.removeEventListener("focus", onReturn);
+    document.removeEventListener("visibilitychange", onReturn);
   };
 }
 

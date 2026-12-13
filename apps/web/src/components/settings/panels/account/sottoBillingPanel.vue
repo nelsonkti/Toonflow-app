@@ -269,8 +269,8 @@ function pollLogin(flowId: string, expiresAt: number, controller: AbortControlle
       errorMessage.value = "";
       qrStatus.value = result.status;
       if (result.session) {
+        await saveSottoSession(result.session);
         stopQrLogin();
-        saveSottoSession(result.session);
         if (!session.value) session.value = result.session;
         if (disposed || session.value?.appAccessToken !== result.session.appAccessToken) return;
         emit("loggedIn");
@@ -312,7 +312,6 @@ async function refresh(page?: number) {
       if (signal.aborted) return;
       if (JSON.stringify(current.account) !== JSON.stringify(account)) {
         current.account = account;
-        saveSottoSession(current);
       }
     } else if (section === "usage") {
       const [summary, records] = await Promise.all([
@@ -467,6 +466,8 @@ function syncSession() {
   const current = session.value;
   if (current && next && current.appAccessToken === next.appAccessToken && current.apiKey === next.apiKey) {
     current.account = next.account;
+    current.user = next.user;
+    current.expiresAt = next.expiresAt;
     return;
   }
   if (!current && !next) return;

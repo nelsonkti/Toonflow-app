@@ -173,7 +173,8 @@ async function start() {
     const { registerHostClient } = await import("@toonflow/server/multiTenant");
     registerHostClient(app, hostSecret);
     const { default: createDesktopConnection } = await import("./connection");
-    const connection = desktopConnection = await createDesktopConnection(app, dataDirectory, resolve(PATHS.VIEWS_FOLDER, "../mcp/stdio.js"), (port, remote, hostMode) => {
+    const sessionSecret = randomBytes(32).toString("hex");
+    const connection = desktopConnection = await createDesktopConnection(app, dataDirectory, resolve(PATHS.VIEWS_FOLDER, "../mcp/stdio.js"), sessionSecret, (port, remote, hostMode) => {
       deliverInstall = undefined;
       closeCreationWindow();
       saveRuntime(port);
@@ -197,6 +198,13 @@ async function start() {
       // ACT: Windows SDK 未接管普通新窗口请求，在创建 WebView 弹窗前交给宿主。
       preload: `
         (() => {
+          const params = new URLSearchParams(location.search);
+          if (window === window.top && location.protocol === "http:" && location.hostname === "127.0.0.1"
+            && params.get("remote") !== "1" && params.get("host") !== "1") {
+            window.sottoDesktopFetch = (path, init) => fetch(location.origin + "/api/desktop/sotto/" + path, {
+              ...init, redirect: "error", headers: { ...init.headers, "x-toonflow-session": ${JSON.stringify(sessionSecret)} },
+            });
+          }
           window.toonflowHostReady = window !== window.top || location.protocol !== "http:" || location.hostname !== "127.0.0.1"
             || new URLSearchParams(location.search).get("remote") === "1" || new URLSearchParams(location.search).get("host") !== "1"
             ? Promise.resolve()

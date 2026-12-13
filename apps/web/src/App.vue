@@ -1,14 +1,17 @@
 <template>
   <el-config-provider :locale="elementLocale">
     <config-provider :globalConfig="tdesignLocale">
-      <router-view v-if="creationStarted || (!forcedUpdate && $route.path === '/home')" v-slot="{ Component: currentComponent }">
+      <router-view v-if="creationStarted" v-slot="{ Component: currentComponent }">
         <transition name="el-fade-in" mode="out-in">
           <component :is="currentComponent" :inert="forcedUpdate || undefined" />
         </transition>
       </router-view>
       <loginBackdrop v-else />
-      <dialog v-if="creativeLoginRequired && !forcedUpdate" ref="loginDialog" class="creationLoginDialog" aria-label="微信扫码登录秀影" @cancel.prevent @keydown.stop @keyup.stop>
-        <sottoBillingPanel @vue:mounted="showLoginDialog" />
+      <dialog v-if="creativeLoginRequired && !forcedUpdate" ref="loginDialog" class="creationLoginDialog" :aria-label="sessionError ? '登录验证失败' : '微信扫码登录秀影'" @cancel.prevent @keydown.stop @keyup.stop>
+        <el-alert v-if="sessionError" :title="sessionError" type="error" :closable="false" showIcon @vue:mounted="showLoginDialog">
+          <el-button :loading="checkingSession" @click="verifyCreativeSession">重试</el-button>
+        </el-alert>
+        <sottoBillingPanel v-else @vue:mounted="showLoginDialog" />
       </dialog>
       <generationCostDialog v-if="costPrompt" :key="costPrompt.key" :modelValue="true" v-bind="costPrompt.props"
         @update:modelValue="costPrompt.setVisible" @confirm="costPrompt.confirm" />
@@ -59,7 +62,7 @@ import { chatLocale } from "@/lib/i18n";
 import { registerAppearance } from "@/lib/appearance";
 import { actualPlatform, isMobile } from "@/lib/platform";
 import { uiSettings } from "@/stores/settings";
-import { creativeLoginRequired } from "@/stores/sottoCatalog";
+import { checkingSession, creativeLoginRequired, sessionError, verifyCreativeSession } from "@/stores/sottoCatalog";
 import { desktopUpdateSnapshot, stopDesktopUpdateObservation } from "@/stores/desktopUpdate";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { currentUser } from "@/stores/multiTenant";

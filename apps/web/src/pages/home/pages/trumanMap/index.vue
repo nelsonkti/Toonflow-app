@@ -1,24 +1,12 @@
 <template>
   <section class="trumanMap" aria-labelledby="trumanMapTitle">
-    <!-- ACT: 顶部是同一处白模片场的多机位镜头条，纯装饰；中间一格为当前镜头。 -->
-    <div class="shotReel" aria-hidden="true">
-      <div class="shotTrack">
-        <div v-for="(shot, index) in shots" :key="shot.name" class="shotCard" :class="{ active: index === activeShot }">
-          <stageScene :shot="shot" />
-          <span class="shotLabel">{{ String(index + 1).padStart(2, "0") }}&nbsp;&nbsp;{{ shot.name }}</span>
-          <span v-if="index === activeShot" class="shotRecording"><span class="recordingDot" />REC</span>
-        </div>
+    <header class="intro">
+      <div class="introCopy">
+        <h1 id="trumanMapTitle">白模预演</h1>
+        <p class="introDescription">一句话搭出白模场景，排好人物走位和镜头路线，开拍前先把整场戏走一遍。</p>
       </div>
-      <div class="timeline">
-        <span class="timelineTicks" />
-        <span class="playhead">00:00:12:08</span>
-      </div>
-    </div>
-
-    <div class="intro">
-      <h1 id="trumanMapTitle">白模预演<span class="titleLatin">TrumanMap</span></h1>
-      <p class="introDescription">一句话搭出白模场景，排好人物走位和镜头路线，开拍前先把整场戏走一遍。</p>
-    </div>
+      <stageScene />
+    </header>
 
     <sceneComposer ref="composer" v-model="prompt" v-model:directory="sceneDirectory" v-model:selectedModel="selectedModel" v-model:reasoningEffort="reasoningEffort"
       v-model:aspectRatio="aspectRatio" v-model:duration="duration" :busy="busy" :canGenerate="canGenerate" :generating="generating" :attachments="imagePreviews"
@@ -171,17 +159,6 @@ const suggestionOptions = [
   { label: "地铁站台追逐戏，手持跟拍穿过人群" },
   { label: "黄昏屋顶告别，镜头环绕一圈后拉到全景" },
 ];
-// 同一处片场的不同机位：target 为对准点，distance 为距离，elevation 为俯仰角，azimuth 为水平方位（0 在南、90 在东），focal 越大视角越窄。
-const shots: { name: string; target: [number, number, number]; distance: number; elevation: number; azimuth: number; focal: number; rig?: boolean }[] = [
-  { name: "TOP", target: [640, 820, 0], distance: 640, elevation: 84, azimuth: 0, focal: 1.4, rig: true },
-  { name: "MEDIUM", target: [650, 818, 10], distance: 200, elevation: 12, azimuth: 30, focal: 1.5 },
-  { name: "CLOSE", target: [636, 812, 15], distance: 56, elevation: 6, azimuth: -35, focal: 1.7 },
-  { name: "WIDE", target: [620, 770, 40], distance: 1000, elevation: 28, azimuth: 30, focal: 1.5, rig: true },
-  { name: "LOW", target: [700, 640, 110], distance: 330, elevation: -18, azimuth: 20, focal: 1.4 },
-  { name: "TRACK", target: [650, 820, 10], distance: 260, elevation: 8, azimuth: 90, focal: 1.5 },
-  { name: "OVER", target: [631, 813, 14], distance: 85, elevation: 8, azimuth: 60, focal: 1.5 },
-];
-const activeShot = 3;
 </script>
 
 <style lang="scss" scoped>
@@ -190,156 +167,67 @@ const activeShot = 3;
   max-width: 1080px;
   margin: 0 auto;
 
-  .shotReel {
-    position: relative;
-    margin: 4px 0 22px;
-
-    .shotTrack {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 12px;
-      overflow: hidden;
-      padding: 8px 0 18px;
-      -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
-      mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
-
-      .shotCard {
-        --frameBg: linear-gradient(#c6cdd8, #eef1f5 70%);
-        position: relative;
-        flex-shrink: 0;
-        width: 176px;
-        aspect-ratio: 16 / 9;
-        overflow: hidden;
-        border: 1px solid color-mix(in srgb, var(--el-text-color-primary) 10%, transparent);
-        border-radius: 10px;
-        background: var(--frameBg);
-        opacity: 0.72;
-
-        .dark & { --frameBg: linear-gradient(#0f1115, #262a31 70%); }
-
-        &.active {
-          width: 224px;
-          border-color: color-mix(in srgb, var(--el-color-primary) 70%, transparent);
-          box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 18%, transparent), 0 14px 30px -14px color-mix(in srgb, var(--el-color-primary) 60%, transparent);
-          opacity: 1;
-        }
-
-        .shotLabel,
-        .shotRecording {
-          position: absolute;
-          display: inline-flex;
-          align-items: center;
-          gap: 5px;
-          padding: 2px 6px;
-          border-radius: 4px;
-          background: rgb(0 0 0 / 45%);
-          color: rgb(255 255 255 / 85%);
-          font-size: 10px;
-          font-weight: 600;
-          font-variant-numeric: tabular-nums;
-          letter-spacing: 0.08em;
-          line-height: 1.4;
-        }
-
-        .shotLabel { bottom: 6px; left: 6px; }
-
-        .shotRecording {
-          top: 6px;
-          left: 6px;
-
-          .recordingDot {
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: #ff4d4f;
-            animation: recordingBlink 1.2s steps(2, jump-none) infinite;
-
-            @media (prefers-reduced-motion: reduce) { animation: none; }
-          }
-        }
-      }
-    }
-
-    // 刻度单独渐隐，播放头不在遮罩内，避免时间码被裁掉。
-    .timeline {
-      position: relative;
-      height: 34px;
-      margin-top: -8px;
-
-      .timelineTicks {
-        position: absolute;
-        inset: 0 0 auto;
-        height: 10px;
-        background:
-          repeating-linear-gradient(90deg, color-mix(in srgb, var(--el-text-color-primary) 30%, transparent) 0 1px, transparent 1px 48px) left top / 100% 10px no-repeat,
-          repeating-linear-gradient(90deg, color-mix(in srgb, var(--el-text-color-primary) 16%, transparent) 0 1px, transparent 1px 12px) left top / 100% 5px no-repeat;
-        -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
-        mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
-      }
-
-      .playhead {
-        position: absolute;
-        top: 14px;
-        left: 50%;
-        padding: 1px 8px;
-        border-radius: 999px;
-        background: var(--el-color-primary);
-        color: #fff;
-        font-size: 10px;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        letter-spacing: 0.04em;
-        line-height: 1.6;
-        white-space: nowrap;
-        transform: translateX(-50%);
-
-        &::before {
-          position: absolute;
-          bottom: 100%;
-          left: 50%;
-          width: 2px;
-          height: 22px;
-          margin-left: -1px;
-          background: var(--el-color-primary);
-          content: "";
-        }
-      }
-    }
-  }
-
   .intro {
-    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 800px;
+    margin: 8px auto 16px;
+    gap: 16px;
 
-    h1 {
-      margin: 0;
-      background: linear-gradient(180deg, var(--el-text-color-primary) 35%, color-mix(in srgb, var(--el-text-color-primary) 60%, transparent));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      font-size: clamp(28px, 3.4vw, 38px);
-      font-weight: 700;
-      line-height: 1.25;
-      letter-spacing: -0.01em;
+    .introCopy {
+      flex: 1;
+      min-width: 0;
+      padding-block: 16px;
 
-      .titleLatin {
-        margin-inline-start: 12px;
-        color: var(--el-text-color-secondary);
-        font-weight: 300;
-        letter-spacing: 0.02em;
+      h1 {
+        margin: 0;
+        color: var(--el-text-color-primary);
+        font-size: 30px;
+        font-weight: 650;
+        line-height: 1.35;
+      }
+
+      .introDescription {
+        max-width: 25em;
+        margin: 12px 0 0;
+        color: var(--el-text-color-regular);
+        font-size: 14px;
+        line-height: 1.8;
+        text-wrap: balance;
+        overflow-wrap: anywhere;
       }
     }
 
-    .introDescription {
-      max-width: 560px;
-      margin: 10px auto 0;
-      color: var(--el-text-color-secondary);
-      font-size: 14px;
-      line-height: 1.8;
+    .stageScene {
+      width: 48%;
+      max-height: 200px;
+      flex-shrink: 0;
     }
   }
 
-  .composer { margin-top: 24px; }
+  @media (max-height: 760px) {
+    .intro {
+      margin-block: 0 12px;
+      .stageScene { max-height: 140px; }
+    }
+  }
+
+  @container (max-width: 600px) {
+    .intro {
+      gap: 8px;
+      .introCopy {
+        padding-block: 8px;
+        h1 { font-size: 24px; }
+        .introDescription { margin-top: 8px; }
+      }
+      .stageScene { width: 38%; }
+    }
+  }
+
+  @container (max-width: 420px) {
+    .intro .stageScene { display: none; }
+  }
 
   .folderHint {
     max-width: 800px;
@@ -464,12 +352,5 @@ const activeShot = 3;
     }
   }
 
-  @container (max-width: 640px) {
-    .shotReel .shotTrack .shotCard { width: 140px; &.active { width: 176px; } }
-  }
-}
-
-@keyframes recordingBlink {
-  50% { opacity: 0.2; }
 }
 </style>
