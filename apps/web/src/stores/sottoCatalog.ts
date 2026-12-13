@@ -6,6 +6,7 @@ import { imageParameterRules, mediaDurations } from "@/lib/creativeMedia";
 export const creativeModels = ref<SottoModel[]>([]);
 export const catalogLoading = ref(false);
 export const catalogReady = ref(false);
+export const creativeLoginRequired = ref(false);
 export const catalogError = ref("");
 let controller: AbortController | undefined;
 let lastToken: string | undefined;
@@ -67,19 +68,27 @@ export async function refreshCreativeCatalog() {
 }
 
 export function registerCreativeCatalog() {
-  const onSession = () => { if (getSottoSession()?.appAccessToken !== lastToken) void refreshCreativeCatalog(); };
+  const onSession = () => {
+    const session = getSottoSession();
+    creativeLoginRequired.value = !session;
+    if (session?.appAccessToken !== lastToken) void refreshCreativeCatalog();
+  };
   window.addEventListener(sottoSessionEvent, onSession);
   window.addEventListener("storage", onSession);
+  window.addEventListener("focus", onSession);
+  creativeLoginRequired.value = !getSottoSession();
   void refreshCreativeCatalog();
   return () => {
     controller?.abort(); window.clearTimeout(expiryTimer);
     window.removeEventListener(sottoSessionEvent, onSession); window.removeEventListener("storage", onSession);
+    window.removeEventListener("focus", onSession);
   };
 }
 
 const points = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 });
 export function modelPriceLabel(item: SottoModel, params?: { size: string; duration: number; count: number }) {
   const fixedPoints = typeof item.price === "number" && Number.isFinite(item.price) && item.price >= 0 ? item.price * 100 : undefined;
+  if (fixedPoints === undefined && typeof item.ratio === "number" && Number.isFinite(item.ratio) && item.ratio >= 0) return `倍率 ${item.ratio}×`;
   if (fixedPoints === undefined && item.video) {
     const { per_second, discount } = item.video.pricing;
     const rate = params && per_second[params.size];

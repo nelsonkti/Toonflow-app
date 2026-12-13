@@ -114,7 +114,7 @@ export type SottoPayment = {
 export type SottoModel = {
   id: string; label: string; type: "text" | "image" | "video";
   protocol?: string; ratios?: string[]; sizes?: string[];
-  price?: number; points_per_call?: number; input_points_per_million?: number; output_points_per_million?: number;
+  price?: number; ratio?: number; points_per_call?: number; input_points_per_million?: number; output_points_per_million?: number;
   video?: { min_duration: number; max_duration: number; resolutions: string[]; audio_enabled: boolean;
     pricing: { per_second: Record<string, number>; discount: number } };
 };
@@ -370,6 +370,7 @@ export async function getSottoModels(session: SottoSession, signal?: AbortSignal
   const response = await fetch(`${sottoApiUrl}/v1/sotto/creative-models`, {
     headers: { Authorization: `Bearer ${session.apiKey}`, "X-Sotto-Client": sottoClientMarker }, signal: billingSignal(signal), cache: "no-store",
   });
+  if (response.status === 401 && !signal?.aborted) clearCurrentSession(session);
   if (!response.ok) throw new Error(`读取授权模型失败（${response.status}）`);
   const payload = await response.json();
   if (payload?.object !== "creative_catalog" || !Array.isArray(payload.data)) throw new Error("服务端未提供创作模型目录，请更新 new-api 后重试");

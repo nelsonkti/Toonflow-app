@@ -1,11 +1,15 @@
 <template>
   <el-config-provider :locale="elementLocale">
     <config-provider :globalConfig="tdesignLocale">
-      <router-view v-slot="{ Component: currentComponent }">
+      <router-view v-if="creationStarted || $route.path === '/home'" v-slot="{ Component: currentComponent }">
         <transition name="el-fade-in" mode="out-in">
           <component :is="currentComponent" />
         </transition>
       </router-view>
+      <loginBackdrop v-else />
+      <dialog v-if="creativeLoginRequired" ref="loginDialog" class="creationLoginDialog" aria-label="微信扫码登录秀影" @cancel.prevent @keydown.stop @keyup.stop>
+        <sottoBillingPanel @vue:mounted="showLoginDialog" />
+      </dialog>
       <generationCostDialog v-if="costPrompt" :key="costPrompt.key" :modelValue="true" v-bind="costPrompt.props"
         @update:modelValue="costPrompt.setVisible" @confirm="costPrompt.confirm" />
       <loadingPage v-model:visible="workspaceStore.projectLoadingVisible" v-model:drawn="workspaceStore.projectLoadingDrawn" :active="workspaceStore.projectLoading" />
@@ -43,7 +47,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch, watchEffect } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch, watchEffect } from "vue";
 import { useZIndex } from "element-plus";
 import { elementLocales } from "@toonflow/i18n/elementPlus";
 import { ConfigProvider, type GlobalConfigProvider } from "tdesign-vue-next";
@@ -60,6 +64,7 @@ import { chatLocale } from "@/lib/i18n";
 import { registerAppearance } from "@/lib/appearance";
 import { actualPlatform, isMobile } from "@/lib/platform";
 import { uiSettings } from "@/stores/settings";
+import { creativeLoginRequired } from "@/stores/sottoCatalog";
 import { desktopUpdateSnapshot, stopDesktopUpdateObservation } from "@/stores/desktopUpdate";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { currentUser } from "@/stores/multiTenant";
@@ -75,6 +80,19 @@ import "element-plus/theme-chalk/dark/css-vars.css";
 
 if (currentUser.value?.role !== "user") useMcpControl();
 const workspaceStore = useWorkspaceStore();
+const loginBackdrop = defineAsyncComponent(() => import("@/pages/hello/bg.vue"));
+const sottoBillingPanel = defineAsyncComponent(() => import("@/components/settings/panels/account/sottoBillingPanel.vue"));
+const loginDialog = ref<HTMLDialogElement>();
+const creationStarted = ref(!creativeLoginRequired.value);
+watch(creativeLoginRequired, required => { if (!required) creationStarted.value = true; });
+function showLoginDialog() {
+  const dialog = loginDialog.value;
+  if (!dialog) return;
+  const open = () => { if (dialog.isConnected && !dialog.open) dialog.showModal(); };
+  if (creationStarted.value) open();
+  else requestAnimationFrame(() => requestAnimationFrame(open));
+}
+watch(loginDialog, dialog => { if (dialog && creationStarted.value) showLoginDialog(); }, { flush: "post" });
 const costPrompt = useMediaCostReminder();
 
 // ACT: TDesign 缺少的语言使用英语基底，聊天控件由应用字典补齐。
@@ -132,6 +150,19 @@ onBeforeUnmount(registerAppearance());
 </script>
 
 <style lang="scss">
+.creationLoginDialog {
+  width: min(440px, 92vw);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 24px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 12px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-primary);
+
+  &::backdrop { background: rgb(0 0 0 / 45%); }
+}
+
 html {
   --canvasGridBackground: var(--el-bg-color);
   background-color: var(--el-bg-color);

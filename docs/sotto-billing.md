@@ -10,6 +10,8 @@ Web 端通过 `VITE_NEX_API_URL` 指向 `new-api`，默认开发环境使用 Vit
 
 秀影账户总览、对话和画布共享 `GET /v1/sotto/creative-models` 返回的目录，使用登录下发的模型 API Key。目录由 `new-api` 的 `sottoCreativeModels` 结构体清单控制；客户端不维护第二份名单，也不回退到通用模型列表。升级时请协调发布后端与客户端，自定义供应商的模型发现不受影响。
 
+目录中的 `price` 和 `ratio` 仅用于展示，不改变扣费。`Price: common.GetPointer(0.019)` 表示每张或每次 1.9 创作点，`Ratio: common.GetPointer(1.5)` 显示倍率 1.5×。同时配置时优先展示价格；都不配置时沿用原有计价信息。`ratios` 仍表示画面宽高比。
+
 首页选择的创作模型和参数会带入画布输入框。`POST /api/agent` 的 `prompt` 始终是用户原文，`providerId` / `modelId` 指助手的对话模型；生图或生视频时另传可选的 `mediaOutput: { type, modelId, params }`，由助手调用对应画布节点。聊天正文、复制和会话标题不拼接调用配置，参数可在模型选择器查看。普通文本和排队消息不传 `mediaOutput`。
 
 1. 在账户中心扫码登录。在总览中点击创作点余额旁的刷新按钮，可更新余额。模型目录读取失败时显示“暂不可得”，可单独重试；只有成功读取空目录才显示 0。模型调用记录每页 10 条。

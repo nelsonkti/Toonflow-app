@@ -51,7 +51,7 @@ const stagingParent = resolve(projectDir, "build/desktop/pkg");
 mkdirSync(stagingParent, { recursive: true });
 const stagingDir = mkdtempSync(join(stagingParent, "payload"));
 const appName = `${desktopConfig.app.name.replace(/ /g, "")}.app`;
-const outputName = `toonflow-${version}-macos-${process.arch}.pkg`;
+const outputName = `${desktopConfig.app.name}-${version}-macos-${process.arch}.pkg`;
 try {
   const tarPath = join(stagingDir, "app.tar");
   await write(tarPath, Bun.zstdDecompressSync(await file(join(artifactDir, archiveName)).arrayBuffer()));
@@ -108,7 +108,7 @@ try {
     writeAtomicSync(join(scriptsDir, "prepareRuntime"), `#!/bin/sh
 set -eu
 consoleUser=$(/usr/bin/stat -f '%Su' /dev/console)
-case "$consoleUser" in ''|root|loginwindow) echo '请登录 Mac 桌面后重新安装 Toonflow。' >&2; exit 1;; esac
+case "$consoleUser" in ''|root|loginwindow) echo '请登录 Mac 桌面后重新安装 秀影。' >&2; exit 1;; esac
 consoleUid=$(/usr/bin/id -u "$consoleUser")
 /bin/launchctl print "gui/$consoleUid" >/dev/null
 scriptDirectory=$(CDPATH= cd -- "$(/usr/bin/dirname "$0")" && pwd -P)
@@ -126,7 +126,7 @@ trap 'exit 2' HUP INT TERM
     await run(["/usr/bin/plutil", "-convert", "json", componentsPath]);
     const components = await file(componentsPath).json() as { RootRelativeBundlePath: string; BundleIsRelocatable?: boolean; BundlePreInstallScriptPath?: string; BundleInstallScriptTimeout?: number }[];
     const application = components.find(item => item.RootRelativeBundlePath === appName);
-    if (!application) throw new Error("PKG 组件清单缺少 Toonflow 应用。");
+    if (!application) throw new Error("PKG 组件清单缺少 秀影 应用。");
     application.BundleIsRelocatable = false;
     application.BundlePreInstallScriptPath = "prepareRuntime";
     application.BundleInstallScriptTimeout = 3600;

@@ -304,7 +304,7 @@
         </div>
         <div class="promptToolbar">
           <div class="promptSettings">
-            <agentModelPicker ref="modelPicker" v-model="modelKey" v-model:thinking="thinkingLevel" :models="aiModels ?? []" :loading="modelsLoading" :disabled="locked || voiceActive || !!aiController" @open="!aiModels?.length && !modelsLoading && emit('loadModels')" />
+            <agentModelPicker ref="modelPicker" v-model="modelKey" v-model:thinking="thinkingLevel" :models="aiModels ?? []" :loading="modelsLoading" :disabled="locked || voiceActive || !!aiController" @open="emit('loadModels', !aiModels?.length)" />
           </div>
           <div class="promptActions">
           <button type="button" :disabled="locked || imagesReading || !!aiController || promptImages.length >= 4 && promptDocuments.length >= 10" aria-label="添加附件" :title="aiController ? '生成期间仅支持发送文字' : '添加图片或文本文档，也可直接粘贴、拖进来；图片最多 4 张（单张 10 MB），文档最多 10 个（单个 400 KB）'" @click="imagePicker?.click()"><icon-paperclip :size="17" /></button>
@@ -425,7 +425,7 @@ const props = defineProps<{
   /** 对话存取（画布里存在节点素材目录）；load 在还没有存过时返回 null。 */
   conversationStore?: { load: (signal: AbortSignal) => Promise<unknown>; save: (value: StoredAgentSessions) => Promise<void> };
 }>();
-const emit = defineEmits<{ "update:modelValue": [value: SceneDocument]; save: []; close: []; loadModels: []; }>();
+const emit = defineEmits<{ "update:modelValue": [value: SceneDocument]; save: []; close: []; loadModels: [fresh?: boolean]; }>();
 const canvas = ref<HTMLCanvasElement>();
 const panelTransition = { enterActiveClass: "panelEnterActive", enterFromClass: "panelEnterFrom", enterToClass: "panelEnterTo", leaveActiveClass: "panelLeaveActive", leaveFromClass: "panelLeaveFrom", leaveToClass: "panelLeaveTo" };
 const studioRoot = ref<HTMLElement>();
@@ -5131,6 +5131,9 @@ watch([terrainBrush, terrainPainting, terrainRadius, terrainStrength, terrainFlo
 watch([sceneBrushSettings, sceneBrushPainting, sceneBrushSelecting], syncEditing);
 watch(terrainMinRadius, min => { terrainRadius.value = Math.max(min, terrainRadius.value); });
 watch(navigationEnabled, enabled => viewport?.setNavigationEnabled(enabled));
+watch(() => props.aiModels, models => {
+  if (!selectedAiModel.value) modelKey.value = models?.[0] ? hostModelKey(models[0]) : "";
+}, { immediate: true });
 watch(modelKey, () => { thinkingLevel.value = ""; });
 watch(worldSize, value => { worldSizeInput.value = String(value); });
 watch(reasoningLevels, levels => { if (thinkingLevel.value && !levels.includes(thinkingLevel.value)) thinkingLevel.value = ""; });

@@ -341,7 +341,7 @@ jobs:
           await write(join(process.env.inspectionDirectory, "app.tar"), Bun.zstdDecompressSync(await file(join(directory, archives[0])).arrayBuffer()));
           '
           tar -xf "$inspectionDirectory/app.tar" -C "$inspectionDirectory"
-          app="$inspectionDirectory/toonflow.app"
+          app="$inspectionDirectory/Sotto.app"
           test -s "$app/Contents/Resources/AppIcon.icns"
           test -s "$app/Contents/Resources/app/bun/index.js"
           test -x "$app/Contents/MacOS/bun"
@@ -349,7 +349,7 @@ jobs:
           if [[ "$macCodesign" == '1' ]]; then
             xcrun stapler validate "$app"
           fi
-          pkgPath="$releaseDirectory/toonflow-$appVersion-macos-$packageArchitecture.pkg"
+          pkgPath="$releaseDirectory/Sotto-$appVersion-macos-$packageArchitecture.pkg"
           test -s "$pkgPath"
           if [[ "$macCodesign" == '1' ]]; then
             pkgutil --check-signature "$pkgPath"
@@ -362,8 +362,8 @@ jobs:
           while IFS= read -r -d '' appPath; do
             packagedApps+=("$appPath")
           done < <(find "$expandedDirectory" -type d -name '*.app' -prune -print0)
-          if [[ ${#packagedApps[@]} -ne 1 || "${packagedApps[0]}" != */Payload/toonflow.app ]]; then
-            echo '::error::PKG 必须包含且仅包含一个 toonflow.app 应用负载。'
+          if [[ ${#packagedApps[@]} -ne 1 || "${packagedApps[0]}" != */Payload/Sotto.app ]]; then
+            echo '::error::PKG 必须包含且仅包含一个 Sotto.app 应用负载。'
             exit 1
           fi
           app="${packagedApps[0]}"
@@ -372,7 +372,7 @@ jobs:
           test -x "$app/Contents/MacOS/bun"
           test -x "$app/Contents/MacOS/launcher"
           verifyMacArtifact "$app"
-          cmp "$inspectionDirectory/toonflow.app/Contents/Resources/version.json" "$app/Contents/Resources/version.json"
+          cmp "$inspectionDirectory/Sotto.app/Contents/Resources/version.json" "$app/Contents/Resources/version.json"
       - name: 构建 Linux 安装包及更新文件
         if: matrix.platform == 'linux'
         run: bun run release:desktop "$appVersion" "$releaseMode"

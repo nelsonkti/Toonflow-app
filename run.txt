@@ -25,3 +25,36 @@ http://localhost:5173
 
 bun run publish <产物目录> /mnt/cos/xiuying/desktop
 
+
+
+
+打包
+cd G:\workspace\go\nex-api-and-sotto\Toonflow-app
+
+$env:Path = "$HOME\.hutch\toolchains\bun\1.4.5\windows-x64;$env:Path"
+$env:NODE_OPTIONS = '--experimental-strip-types'
+
+if ((bun --version) -ne '1.4.5') { throw 'Bun 版本不正确' }
+
+bun run build:desktop
+if ($LASTEXITCODE -eq 0) { bun run package:desktop }
+
+安装 Visual Studio C++ 生成工具
+winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+
+
+生成最终安装包
+cd G:\workspace\go\nex-api-and-sotto\Toonflow-app
+
+$env:Path = "$HOME\.hutch\toolchains\bun\1.4.5\windows-x64;$env:Path"
+$env:NODE_OPTIONS = '--experimental-strip-types'
+
+bun run package:desktop
+
+
+4. 查看安装包
+explorer .\build\desktop\artifacts
+
+toonflow-版本号-Setup.exe
+
+explorer .\build\desktop\artifacts

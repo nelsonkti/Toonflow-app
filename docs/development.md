@@ -183,7 +183,7 @@ bun run build:desktop
 bun run package:desktop
 ```
 
-Windows x64 安装包为 `toonflow-<版本>-Setup.exe`，ARM64 为 `toonflow-<版本>-win-arm64-Setup.exe`，分别位于 `build/desktop/artifacts/`、`build/desktop/artifacts/windowsArm64/`。
+Windows x64 安装包为 `Sotto-<版本>-Setup.exe`，ARM64 为 `Sotto-<版本>-win-arm64-Setup.exe`，分别位于 `build/desktop/artifacts/`、`build/desktop/artifacts/windowsArm64/`。
 
 NSIS 安装包不内置 Bun。安装器会自动打开“必要运行时下载”，提供 npmmirror、CNPM 备用线路、GitHub 官方源、SourceForge 镜像四个预设入口，并在系统代理和直连之间自动回退；所有组合失败后才提示重试。npmmirror 与 CNPM 属于同一维护体系，使用不同下载入口，不视为两个独立镜像运营方。高级设置默认折叠，下载中可以暂停、切换来源或取消，缓存位于 `%LOCALAPPDATA%/local.toonflow.desktop/runtime/bun/<版本>/<架构>`。下载的 ZIP 与可执行文件均校验固定大小和 SHA-256，不接受任意版本替换。`/S` 安装使用相同下载流程，不显示交互窗口。首次下载成功后，重新安装可以复用已校验缓存。
 
@@ -205,7 +205,7 @@ bun run build:desktop
 TOONFLOW_EXTERNAL_RUNTIME=1 bun run package:desktop
 ```
 
-启动库脚本会下载固定版本的 ThorVG 源码并校验摘要。安装包为 `toonflow-<版本>-macos-<架构>.pkg`，产物分别位于 `build/desktop/artifacts/macArm64/` 和 `build/desktop/artifacts/macX64/`。双击 PKG 按提示继续安装，完成后从“应用程序”打开 Toonflow。
+启动库脚本会下载固定版本的 ThorVG 源码并校验摘要。安装包为 `Sotto-<版本>-macos-<架构>.pkg`，产物分别位于 `build/desktop/artifacts/macArm64/` 和 `build/desktop/artifacts/macX64/`。双击 PKG 按提示继续安装，完成后从“应用程序”打开 Sotto。
 
 打包入口使用 `apps/desktop/scripts/packageMacPkg.ts`。签名需要 Developer ID Application 和 Developer ID Installer 两种证书及各自匹配的私钥，分别用于应用和 PKG。
 
@@ -218,7 +218,7 @@ macOS 的更新清单通过 `pkg.file`、`pkg.size` 和 `pkg.sha256` 标识最�
 本机默认生成未做 Developer ID 签名与公证的开发包；GitHub Actions 的两种 Mac 包都会按下方配置自动签名并公证。旧版 Intel 客户端首次迁移到统一 SDK 版本时，须下载完整 PKG 覆盖安装，不能通过旧版增量更新直接迁移；安装前退出应用并备份原数据目录。对于自己构建且确认来源的开发应用，若被隔离属性拦截，可仅移除该应用的隔离属性，路径按实际位置调整：
 
 ```sh
-xattr -dr com.apple.quarantine "/Applications/toonflow.app"
+xattr -dr com.apple.quarantine "/Applications/Sotto.app"
 ```
 
 **Linux**
@@ -274,10 +274,10 @@ git push --no-follow-tags origin refs/tags/v2.0.0:refs/tags/v2.0.0
 
 | 平台 | 安装包 | 更新文件 |
 | --- | --- | --- |
-| Windows x64 | `toonflow-<版本号>-Setup.exe` | `stable-win-x64-*` |
-| Windows ARM64 | `toonflow-<版本号>-win-arm64-Setup.exe` | `stable-win-arm64-*` |
-| macOS Intel | `toonflow-<版本号>-macos-x64.pkg` | `stable-macos-x64-*` |
-| macOS Apple Silicon | `toonflow-<版本号>-macos-arm64.pkg` | `stable-macos-arm64-*` |
+| Windows x64 | `Sotto-<版本号>-Setup.exe` | `stable-win-x64-*` |
+| Windows ARM64 | `Sotto-<版本号>-win-arm64-Setup.exe` | `stable-win-arm64-*` |
+| macOS Intel | `Sotto-<版本号>-macos-x64.pkg` | `stable-macos-x64-*` |
+| macOS Apple Silicon | `Sotto-<版本号>-macos-arm64.pkg` | `stable-macos-arm64-*` |
 | Linux x64 | `toonflow-<版本号>-linux-x64.deb` | `stable-linux-x64-*` |
 | Linux ARM64 | `toonflow-<版本号>-linux-arm64.deb` | `stable-linux-arm64-*` |
 | Android ARM64 | `toonflow-<版本号>-android-arm64.apk` | APK 随 Release 发布，不使用桌面更新清单 |

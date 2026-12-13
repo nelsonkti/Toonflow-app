@@ -9,7 +9,7 @@ export const desktopTarget = process.platform === "darwin" ? (process.arch === "
 
 export default {
   app: {
-    name: "toonflow",
+    name: "Sotto",
     identifier: "local.toonflow.desktop",
     version: process.env.appVersion ?? "2.0.0",
     urlSchemes: ["toonflow"],

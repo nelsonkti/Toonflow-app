@@ -44,7 +44,10 @@ defineOptions({
   // 声明支持被宿主当独立项目打开（useNodeProject）：宿主据此拒绝旧版本，而不是挂上去干等。
   nodeProject: true,
 });
-const { id, node, nodeProps, files, nodeEvent, nodeTools, ai } = useNode({ label: "白模预演TrumanMap" });
+const { id, node, nodeProps, files, nodeEvent, nodeTools, ai } = useNode({
+  label: "白模预演TrumanMap",
+  onModelsChanged: () => { if (editing.value) void loadModels(); },
+});
 const getPersistence = useNodePersistence();
 // 白模预演把本节点当独立项目全屏打开：没有画布，导出存进全局素材库，关闭即退出项目。
 const project = useNodeProject();
@@ -289,10 +292,10 @@ async function loadModel(asset: SceneAsset) {
   return downloadAsset(asset, controller.signal);
 }
 
-async function loadModels() {
+async function loadModels(fresh = false) {
   if (modelsLoading.value) return;
   modelsLoading.value = true;
-  try { const models = await ai.getModels(controller.signal); if (!disposed) aiModels.value = models; }
+  try { const models = await ai.getModels(controller.signal, fresh); if (!disposed) aiModels.value = models; }
   catch (error) { reportError(error); }
   finally { if (!disposed) modelsLoading.value = false; }
 }

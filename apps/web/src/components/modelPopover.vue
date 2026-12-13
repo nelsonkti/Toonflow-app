@@ -30,10 +30,14 @@
               <modelLoginGuide @login="visible = false" />
             </template>
             <el-option-group v-for="group in modelGroups" :key="group.id" :label="group.label">
-              <el-option v-for="model in group.models" :key="model.value" :label="model.label" :value="model.value" :disabled="!!model.mediaId && !textModels.length">
+              <el-option v-for="model in group.models" :key="model.value" :label="model.label" :value="model.value" :class="{ pricedModelOption: model.priceLabel }" :disabled="!!model.mediaId && !textModels.length">
                 <div class="hostModelOption">
                   <modelIcon :model="model.icon" :size="16" aria-hidden="true" />
                   <modelLabel :label="model.label" :providerId="model.providerId" />
+                  <small v-if="model.priceLabel" class="modelPrice">
+                    <template v-if="model.priceLabel.endsWith('×')">{{ model.priceLabel.slice(0, -1) }}<span class="ratioSign">×</span></template>
+                    <template v-else>{{ model.priceLabel }}</template>
+                  </small>
                 </div>
               </el-option>
             </el-option-group>
@@ -64,7 +68,8 @@ import { modelIcon } from "@toonflow/model-icons";
 import { useNodeModelSelection } from "@toonflow/nodes-scaffold/nodeAi";
 import modelLabel from "@toonflow/node-shared/modelLabel";
 import type { ThinkingLevel } from "@toonflow/server/modelReasoning";
-import type { SottoModel } from "@/lib/sottoBilling";
+import { xiuyingProviderId, type SottoModel } from "@/lib/sottoBilling";
+import { creativeModels, modelPriceLabel } from "@/stores/sottoCatalog";
 import { modelChoices, multiTenantEnabled, refreshModelChoices, toonflowAccountToken } from "@/stores/settings";
 import modelLoginGuide from "./modelLoginGuide.vue";
 
@@ -82,7 +87,7 @@ const textModels = computed(() => {
   return modelChoices.value.filter(item => !mediaIds.has(item.modelId));
 });
 const selectedModelChoice = useNodeModelSelection(textModels, selectedModel);
-type Option = { value: string; label: string; icon: string; kind: string; mediaId?: string; providerId?: string };
+type Option = { value: string; label: string; icon: string; kind: string; mediaId?: string; providerId?: string; priceLabel?: string };
 const modelGroups = computed(() => {
   const groups = new Map<string, { id: string; label: string; models: Option[] }>();
   function add(id: string, label: string, model: Option) {
@@ -90,12 +95,14 @@ const modelGroups = computed(() => {
     groups.get(id)!.models.push(model);
   }
   for (const model of textModels.value) {
+    const entry = props.mediaModels && model.providerId === xiuyingProviderId
+      ? creativeModels.value.find(item => item.type === "text" && item.id === model.modelId) : undefined;
     add(`text:${model.providerId}`, props.mediaModels ? `文生文 · ${model.providerLabel}` : model.providerLabel,
-      { value: model.value, label: model.label, icon: `${model.providerId}/${model.modelId}`, kind: '文生文', providerId: model.providerId });
+      { value: model.value, label: model.label, icon: `${model.providerId}/${model.modelId}`, kind: '文生文', providerId: model.providerId, priceLabel: entry && modelPriceLabel(entry) });
   }
   for (const model of props.mediaModels ?? []) {
     const kind = model.type === 'image' ? '生图' : '生视频';
-    add(model.type, kind, { value: `media:${model.id}`, label: model.label, icon: model.id, kind, mediaId: model.id });
+    add(model.type, kind, { value: `media:${model.id}`, label: model.label, icon: model.id, kind, mediaId: model.id, priceLabel: modelPriceLabel(model) });
   }
   return [...groups.values()];
 });
@@ -160,6 +167,34 @@ watch(visible, value => { if (value) void refreshModelChoices().catch(() => {});
       text-overflow: ellipsis;
       white-space: nowrap;
       text-align: left;
+    }
+  }
+}
+
+.el-select-dropdown__item.pricedModelOption {
+  height: auto;
+  padding-block: 7px;
+  line-height: 20px;
+
+  .hostModelOption {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 2px 8px;
+
+    .modelPrice {
+      grid-column: 2;
+      line-height: 16px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--el-text-color-regular);
+
+      .ratioSign {
+        font-size: 1.35em;
+        line-height: 0;
+        vertical-align: -0.04em;
+      }
     }
   }
 }
