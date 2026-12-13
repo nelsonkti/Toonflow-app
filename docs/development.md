@@ -179,11 +179,19 @@ bun apps/desktop/node_modules/electrobun/bin/electrobun.cjs prepare
 运行应用需要 WebView2。启动器、更新助手等辅助程序由 Windows 自带的 .NET Framework 编译器 `%WINDIR%/Microsoft.NET/Framework64/v4.0.30319/csc.exe` 编译，用户无需另装 .NET。打包需要 Visual Studio C++ 生成工具（含 Windows SDK，ARM64 打包需安装 ARM64 组件，用于编译原生的 WebView2 检测程序）和 NSIS，默认查找 `C:/Program Files (x86)/NSIS/makensis.exe`，可通过 `NSIS_PATH` 指定路径。首次打包会下载并验证微软 WebView2 引导程序和 WebView2 SDK 包。
 
 ```sh
-bun run build:desktop
 bun run package:desktop
 ```
 
+`package:desktop` 已包含构建，只有调试应用、不需要安装包时才单独执行 `bun run build:desktop`。本机 PowerShell 示例见 `run.txt`。
+
 Windows x64 安装包为 `Sotto-<版本>-Setup.exe`，ARM64 为 `Sotto-<版本>-win-arm64-Setup.exe`，分别位于 `build/desktop/artifacts/`、`build/desktop/artifacts/windowsArm64/`。
+
+**秀影安装路径与兼容性**
+
+- 全新安装默认 `%LOCALAPPDATA%\Sotto\stable`。NSIS 优先沿用 `toonflowInstallDirectory` 记录的根目录，包括自定义路径；不要将可能指向 `app` 子目录的 `InstallLocation` 当成根目录。未登记且新目录不存在时，如果旧默认目录 `%LOCALAPPDATA%\local.toonflow.desktop\stable` 仍有匹配的安装标记或 `data` 目录，预选旧目录。仅有 WebView2 缓存不视为旧安装。保留过自定义路径下的数据时，重装需手动选回原路径。
+- 不自动移动、合并或清空旧数据。应用标识 `local.toonflow.desktop`、协议 `toonflow://`、`toonflow.ini`、更新通道和运行时缓存保持不变。桌面和开始菜单的 `秀影.lnk` 指向 `app\Resources\app\startupLauncher.exe`。不凭旧链接名称删除文件；若旧快捷方式仍在，先核对目标再自行处理。
+- 旧版 Windows 更新器按本地应用名读取更新归档；从旧名称切换到 `Sotto` 时不要假定热更新兼容。先备份数据、退出应用，用完整 NSIS 安装包选择原根目录覆盖。旧 Mac 也可能只识别旧 PKG 文件名，首次切换建议用完整 PKG，检查是否同时存在旧应用。
+- 发布前在隔离账户或虚拟机中验证：首次安装路径及两个入口 → 启动并核对启动图、标题和系统应用列表 → 使用临时项目验证原目录覆盖升级 → 卸载时保留数据并重装。另测自定义目录、上一版保留数据、应用占用以及卸载取消；不要在日常账户试验静默覆盖或清除数据。
 
 NSIS 安装包不内置 Bun。安装器会自动打开“必要运行时下载”，提供 npmmirror、CNPM 备用线路、GitHub 官方源、SourceForge 镜像四个预设入口，并在系统代理和直连之间自动回退；所有组合失败后才提示重试。npmmirror 与 CNPM 属于同一维护体系，使用不同下载入口，不视为两个独立镜像运营方。高级设置默认折叠，下载中可以暂停、切换来源或取消，缓存位于 `%LOCALAPPDATA%/local.toonflow.desktop/runtime/bun/<版本>/<架构>`。下载的 ZIP 与可执行文件均校验固定大小和 SHA-256，不接受任意版本替换。`/S` 安装使用相同下载流程，不显示交互窗口。首次下载成功后，重新安装可以复用已校验缓存。
 

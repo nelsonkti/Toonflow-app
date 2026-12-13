@@ -24,6 +24,10 @@ if (!["darwin", "win32", "linux"].includes(process.platform) || !["x64", "arm64"
   throw new Error("桌面构建需要 Windows、macOS 或 Linux 的 x64/arm64 环境。");
 }
 if (mode === "dev") process.env.TOONFLOW_DATA_DIR = resolve(projectDir, "data");
+const apiEnvironment = process.env.XIUYING_API_ENV?.trim() || (mode === "dev" ? "local" : "online");
+if (apiEnvironment !== "local" && apiEnvironment !== "online") throw new Error("XIUYING_API_ENV 只能是 local 或 online");
+const apiOrigin = apiEnvironment === "local" ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com";
+console.info(`秀影桌面 API：${apiEnvironment} (${apiOrigin})`);
 if (isMac) {
   const startupTarget = process.arch === "x64" ? "macX64" : "macArm64";
   for (const name of ["libthorvg.dylib", "nativeSplash.dylib"]) {
@@ -70,7 +74,7 @@ if (isWindows) {
   const protocolDir = resolve(projectDir, "build/desktop/protocol");
   const csc = resolve(process.env.WINDIR!, "Microsoft.NET/Framework64/v4.0.30319/csc.exe");
   // ACT: ARM64 的 AnyCPU 助手只调用系统 DLL，由系统 .NET Framework 按模拟架构运行，不要求 4.8.1。
-  const helperPlatform = `/platform:${process.arch === "arm64" ? "anycpu" : "x64"}`;
+  const helperPlatform = [`/platform:${process.arch === "arm64" ? "anycpu" : "x64"}`, `/win32icon:${resolve(projectDir, desktopConfig.build.win.icon)}`];
   const version = desktopConfig.app.version;
   if (!/^\d+\.\d+\.\d+$/.test(version) || version.split(".").some(part => Number(part) > 65534)) {
     throw new Error("Windows 版本号必须为 X.Y.Z，每段不超过 65534。");
@@ -82,7 +86,7 @@ if (isWindows) {
     '[assembly: AssemblyTitle("秀影")]',
     '[assembly: AssemblyProduct("秀影")]',
     '[assembly: AssemblyCompany("HBAI-Ltd")]',
-    '[assembly: AssemblyDescription("秀影 desktop component")]',
+    '[assembly: AssemblyDescription("秀影桌面组件")]',
     '[assembly: AssemblyCopyright("Copyright (c) HBAI-Ltd")]',
     `[assembly: AssemblyVersion("${version}.0")]`,
     `[assembly: AssemblyFileVersion("${version}.0")]`,
@@ -118,7 +122,9 @@ if (mode === "dev") {
     }
   }
 }
-await $`${process.execPath} run build`.cwd(resolve(projectDir, "apps/web"));
+const buildEnv = { ...process.env };
+buildEnv.VITE_NEX_API_URL = apiOrigin;
+await $`${process.execPath} run build`.cwd(resolve(projectDir, "apps/web")).env(buildEnv);
 await $`${process.execPath} run build`.cwd(resolve(projectDir, "packages/mcp"));
 const agentDirectory = dirname(realpathSync(Bun.resolveSync("@earendil-works/pi-coding-agent", resolve(projectDir, "apps/server"))));
 const photonDirectory = dirname(Bun.resolveSync("@silvia-odwyer/photon-node", agentDirectory));
@@ -130,7 +136,6 @@ await copySandboxPackages(resolve(projectDir, "build/desktop/node_modules"));
 const cli = resolve(projectDir, "apps/desktop/node_modules/electrobun/bin/electrobun.cjs");
 if (isMac && mode !== "dev" && process.env.TOONFLOW_EXTERNAL_RUNTIME === "1") await prepareMacRuntime();
 // ACT: SDK 调用 Windows PowerShell 压缩产物，避免继承 PowerShell 7 的同名模块。
-const buildEnv = { ...process.env };
 if (isWindows && mode !== "dev") buildEnv.PSModulePath = resolve(process.env.WINDIR!, "System32/WindowsPowerShell/v1.0/Modules");
 await $`${process.execPath} ${cli} ${mode === "dev" ? "dev" : "build"} ${mode === "dev" ? [] : ["--env=stable"]}`.cwd(projectDir).env(buildEnv);
 if (mode === "package") {

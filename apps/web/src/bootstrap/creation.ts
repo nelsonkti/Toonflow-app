@@ -17,6 +17,11 @@ export async function createCreationApp(session: UserSession): Promise<App<Eleme
   ]);
   await loadSettings();
   const app = createApp(appRoot);
+  if (actualPlatform.isLocalDesktop && !session.publicWeb) {
+    const { refreshDesktopPolicy, observeDesktopPolicy } = await import("@/stores/desktopPolicy");
+    await refreshDesktopPolicy();
+    app.onUnmount(observeDesktopPolicy());
+  }
   if (!session.publicWeb && !multiTenantEnabled.value) app.onUnmount((await import("@/stores/sottoCatalog")).registerCreativeCatalog());
   const pluginServer = createPluginServerHost();
   app.provide(pluginServerKey, pluginServer.createServer);

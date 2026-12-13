@@ -8,7 +8,7 @@
     appendToBody
     :closeOnClickModal="false"
     :beforeClose="cancel"
-    @opened="focusCancel">
+    @opened="onOpened">
     退出后，正在运行的任务将被中断。确定要退出吗？
     <template #footer>
       <el-button ref="cancelButton" @click="cancel">取消</el-button>
@@ -38,8 +38,10 @@ function finish(confirmed: boolean) {
 
 function cancel() { finish(false); }
 
-function focusCancel() {
-  if (visible.value) cancelButton.value?.ref?.focus();
+function onOpened() {
+  if (!visible.value || !pendingRequestId) return;
+  cancelButton.value?.ref?.focus();
+  hostWindow.__electrobunSendToHost?.({ type: "quitShown", requestId: pendingRequestId });
 }
 
 function confirmQuit(event: Event) {
@@ -57,7 +59,6 @@ function confirmQuit(event: Event) {
   requestId.value = detail.requestId;
   pendingRequestId = detail.requestId;
   visible.value = true;
-  hostWindow.__electrobunSendToHost?.({ type: "quitShown", requestId: detail.requestId });
 }
 
 onMounted(() => {

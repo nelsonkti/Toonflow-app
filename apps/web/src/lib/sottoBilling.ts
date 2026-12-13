@@ -135,7 +135,7 @@ function readSession(): SottoSession | null {
     const raw = window.localStorage.getItem(sessionStorageKey) ?? window.localStorage.getItem(legacySessionStorageKey);
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<SottoSession>;
-    if (!value.appAccessToken || !value.apiKey || !value.expiresAt || value.expiresAt <= Date.now()
+    if (value.baseUrl !== defaultModelBaseUrl || !value.appAccessToken || !value.apiKey || !value.expiresAt || value.expiresAt <= Date.now()
       || (typeof value.apiKeyExpiresAt === "number" && value.apiKeyExpiresAt > 0 && value.apiKeyExpiresAt <= Date.now())) {
       window.localStorage.removeItem(sessionStorageKey);
       window.localStorage.removeItem(legacySessionStorageKey);
@@ -368,9 +368,15 @@ export async function cancelSottoOrder(session: SottoSession, product: SottoProd
 
 export async function getSottoModels(session: SottoSession, signal?: AbortSignal): Promise<SottoModel[]> {
   const response = await fetch(`${sottoApiUrl}/v1/sotto/creative-models`, {
-    headers: { Authorization: `Bearer ${session.apiKey}`, "X-Sotto-Client": sottoClientMarker }, signal: billingSignal(signal), cache: "no-store",
+    headers: { Authorization: `Bearer ${session.apiKey}`, "X-Sotto-Client": sottoClientMarker,
+      ...(window.sottoDesktopTarget ? { "X-Sotto-Desktop": window.sottoDesktopTarget } : {}) }, signal: billingSignal(signal), cache: "no-store",
   });
   if (response.status === 401 && !signal?.aborted) clearCurrentSession(session);
+  if (response.status === 426 && window.sottoDesktopTarget && !signal?.aborted) {
+    const { refreshDesktopPolicy } = await import("@/stores/desktopPolicy");
+    await refreshDesktopPolicy();
+    throw new Error("当前版本已停止支持，请更新秀影客户端。");
+  }
   if (!response.ok) throw new Error(`读取授权模型失败（${response.status}）`);
   const payload = await response.json();
   if (payload?.object !== "creative_catalog" || !Array.isArray(payload.data)) throw new Error("服务端未提供创作模型目录，请更新 new-api 后重试");

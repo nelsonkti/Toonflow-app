@@ -1,4 +1,5 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
+import { forcedUpdate } from "@/stores/desktopPolicy";
 import { buildSottoProvider, getSottoModels, getSottoSession, saveSottoSession, sottoSessionEvent, xiuyingProviderId, type SottoModel } from "@/lib/sottoBilling";
 import { saveSettings } from "@/stores/settings";
 import { imageParameterRules, mediaDurations } from "@/lib/creativeMedia";
@@ -17,6 +18,7 @@ function managed(item: { id?: string }) {
 }
 
 export async function refreshCreativeCatalog() {
+  if (forcedUpdate.value) return;
   const session = getSottoSession();
   controller?.abort();
   const active = new AbortController();
@@ -68,6 +70,15 @@ export async function refreshCreativeCatalog() {
 }
 
 export function registerCreativeCatalog() {
+  const stopPolicy = watch(forcedUpdate, blocked => {
+    if (blocked) {
+      controller?.abort();
+      catalogLoading.value = false;
+      return;
+    }
+    creativeLoginRequired.value = !getSottoSession();
+    void refreshCreativeCatalog();
+  });
   const onSession = () => {
     const session = getSottoSession();
     creativeLoginRequired.value = !session;
@@ -79,6 +90,7 @@ export function registerCreativeCatalog() {
   creativeLoginRequired.value = !getSottoSession();
   void refreshCreativeCatalog();
   return () => {
+    stopPolicy();
     controller?.abort(); window.clearTimeout(expiryTimer);
     window.removeEventListener(sottoSessionEvent, onSession); window.removeEventListener("storage", onSession);
     window.removeEventListener("focus", onSession);

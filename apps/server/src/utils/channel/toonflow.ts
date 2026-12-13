@@ -37,6 +37,7 @@ async function fetchXiuyingCatalog(body: Record<string, unknown>, signal?: Abort
   }
   // 非 2xx：透传 new-api 的错误信息，便于定位（如未部署/未导入/地址错误）。
   if (!response.ok) {
+    if (response.status === 404) fail(`插件市场接口不存在（HTTP 404）：${new URL(response.url).origin}/api/xiuying/plugins/discover，请检查 new-api 地址和部署版本`, 404);
     const detail = typeof payload?.message === "string" && payload.message.trim()
       ? payload.message
       : `插件市场请求失败（HTTP ${response.status}）`;

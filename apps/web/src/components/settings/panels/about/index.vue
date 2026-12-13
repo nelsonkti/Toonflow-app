@@ -20,6 +20,8 @@
           </div>
         </div>
         <div class="updateActions">
+          <el-button v-if="actualPlatform.isLocalDesktop" size="small" @click="policySection = 'changelog'">更新日志</el-button>
+          <el-button v-if="actualPlatform.isLocalDesktop" size="small" @click="policySection = 'inbox'">系统公告</el-button>
           <el-button v-if="isMobile" tag="a" size="small" type="primary" plain :href="repositoryUrl" target="_blank" rel="noopener noreferrer">
             前往秀影更新页
           </el-button>
@@ -158,6 +160,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { publicWeb } from "@/stores/multiTenant";
 import axios from "axios";
 import { ElMessage } from "element-plus";
+import { policySection } from "@/stores/desktopPolicy";
 import { actualPlatform, isMobile, isLocalDesktop, isRemoteConnection } from "@/lib/platform";
 import officialAccountQr from "@toonflow/assets/wechatOfficialAccount.jpg";
 import {
@@ -401,6 +404,8 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
 
         .updateActions {
           display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
           align-items: center;
           gap: 8px;
 

@@ -45,7 +45,11 @@
             <div><span>累计请求</span><strong>{{ formatNumber(session.account.requestCount) }}</strong></div>
             <div><span>可用模型</span><strong aria-live="polite">{{ catalogLoading ? '读取中' : catalogError ? '暂不可得' : catalogReady ? formatNumber(creativeModels.length) : '未读取' }}</strong></div>
           </div>
-          <div class="sectionHeading"><div><h4>创作模型</h4><p>参考价格以创作点显示，实际消耗以调用记录为准。</p></div><el-button v-if="!catalogError" text :icon="IconRefresh" :loading="catalogLoading" @click="refreshCreativeCatalog">刷新目录</el-button></div>
+          <div class="sectionHeading catalogHeading">
+            <h4>创作模型</h4>
+            <el-button v-if="!catalogError" text :icon="IconRefresh" :loading="catalogLoading" @click="refreshCreativeCatalog">刷新目录</el-button>
+            <p>参考价格以创作点显示，实际消耗以调用记录为准。</p>
+          </div>
           <el-alert v-if="catalogError" class="catalogWarning" title="暂时无法读取模型目录" type="warning" :closable="false" showIcon>
             <el-button size="small" @click="refreshCreativeCatalog">重试</el-button>
             <details><summary>查看详情</summary>{{ catalogError }}</details>
@@ -551,6 +555,14 @@ onBeforeUnmount(() => {
   :deep(.el-tabs), .ordersSection, .usageSection { min-width: 0; }
   .ordersSection, .usageSection { grid-template-columns: minmax(0, 1fr); }
   .keySummary > div:first-child strong { font-size: 22px; }
+  .catalogHeading {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    row-gap: 4px;
+    h4 { margin: 0; }
+    p { grid-column: 1 / -1; }
+  }
   :deep(.el-tag) { color: color-mix(in srgb, var(--el-tag-text-color) 25%, var(--el-text-color-primary)); }
   .catalogWarning, .catalogWarning :deep(.el-alert__description) { color: var(--el-text-color-primary); }
   details { margin-top: 6px; overflow-wrap: anywhere; }

@@ -1,27 +1,22 @@
 <template>
   <el-config-provider :locale="elementLocale">
     <config-provider :globalConfig="tdesignLocale">
-      <router-view v-if="creationStarted || $route.path === '/home'" v-slot="{ Component: currentComponent }">
+      <router-view v-if="creationStarted || (!forcedUpdate && $route.path === '/home')" v-slot="{ Component: currentComponent }">
         <transition name="el-fade-in" mode="out-in">
-          <component :is="currentComponent" />
+          <component :is="currentComponent" :inert="forcedUpdate || undefined" />
         </transition>
       </router-view>
       <loginBackdrop v-else />
-      <dialog v-if="creativeLoginRequired" ref="loginDialog" class="creationLoginDialog" aria-label="微信扫码登录秀影" @cancel.prevent @keydown.stop @keyup.stop>
+      <dialog v-if="creativeLoginRequired && !forcedUpdate" ref="loginDialog" class="creationLoginDialog" aria-label="微信扫码登录秀影" @cancel.prevent @keydown.stop @keyup.stop>
         <sottoBillingPanel @vue:mounted="showLoginDialog" />
       </dialog>
       <generationCostDialog v-if="costPrompt" :key="costPrompt.key" :modelValue="true" v-bind="costPrompt.props"
         @update:modelValue="costPrompt.setVisible" @confirm="costPrompt.confirm" />
       <loadingPage v-model:visible="workspaceStore.projectLoadingVisible" v-model:drawn="workspaceStore.projectLoadingDrawn" :active="workspaceStore.projectLoading" />
       <ffmpegRequired v-if="currentUser?.role !== 'user'" />
-      <desktopQuit v-if="actualPlatform.isDesktop" />
-      <updateBox
-        v-if="updateBoxBuild && !installFailure"
-        v-model="updateBoxVisible"
-        :version="updateBoxBuild.version"
-        :buildCode="updateBoxBuild.hash"
-        @dismiss="rememberUpdateBox" />
-      <el-dialog v-if="installFailure" v-model="installFailureVisible" title="更新未成功" width="min(520px, 92vw)" alignCenter appendToBody :closeOnClickModal="false">
+      <desktopQuit v-if="actualPlatform.isDesktop && (!creativeLoginRequired || forcedUpdate)" />
+      <desktopMessages v-if="actualPlatform.isLocalDesktop" :blocked="creativeLoginRequired || installFailureVisible" />
+      <el-dialog v-if="installFailure && !forcedUpdate && !creativeLoginRequired" v-model="installFailureVisible" title="更新未成功" width="min(520px, 92vw)" alignCenter appendToBody :closeOnClickModal="false">
         <div v-if="installFailure" class="installFailureContent">
           <p class="failureMessage">{{ installFailure.message }}</p>
           <dl class="failureVersions">
@@ -74,8 +69,8 @@ import { useMediaCostReminder } from "@/lib/mediaCostReminder";
 import { useMcpControl } from "@/lib/mcpControl";
 import ffmpegRequired from "@/components/settings/ffmpegRequired.vue";
 import desktopQuit from "@/components/desktopQuit.vue";
-import updateBox from "@/components/updateBox/index.vue";
-import { useUpdateBox } from "@/components/updateBox/useUpdateBox";
+import desktopMessages from "@/components/desktopMessages.vue";
+import { forcedUpdate } from "@/stores/desktopPolicy";
 import "element-plus/theme-chalk/dark/css-vars.css";
 
 if (currentUser.value?.role !== "user") useMcpControl();
@@ -83,8 +78,10 @@ const workspaceStore = useWorkspaceStore();
 const loginBackdrop = defineAsyncComponent(() => import("@/pages/hello/bg.vue"));
 const sottoBillingPanel = defineAsyncComponent(() => import("@/components/settings/panels/account/sottoBillingPanel.vue"));
 const loginDialog = ref<HTMLDialogElement>();
-const creationStarted = ref(!creativeLoginRequired.value);
-watch(creativeLoginRequired, required => { if (!required) creationStarted.value = true; });
+const creationStarted = ref(false);
+watch([creativeLoginRequired, forcedUpdate], ([required, blocked]) => {
+  if (!required && !blocked) creationStarted.value = true;
+}, { immediate: true });
 function showLoginDialog() {
   const dialog = loginDialog.value;
   if (!dialog) return;
@@ -104,7 +101,7 @@ const elementLocale = computed(() => elementLocales[locale.value]);
 // ACT: TDesign 自带语言包声明为 readonly，而 ConfigProvider 的只读使用接口声明为可写。
 const tdesignLocale = computed(() => ({ ...tdesignLocales[locale.value], chat: chatLocale.value }) as unknown as GlobalConfigProvider);
 
-const { updateBoxVisible, updateBoxBuild, showUpdateBox, rememberUpdateBox } = useUpdateBox();
+
 const installFailureVisible = ref(false);
 const installFailure = shallowRef<updateSnapshot["installFailure"]>();
 const shownInstallAttempts = new Set<string>();
@@ -113,7 +110,7 @@ watch(desktopUpdateSnapshot, snapshot => {
   if (!actualPlatform.isDesktop || !snapshot) return;
   if (snapshot.installFailure) {
     installFailure.value = snapshot.installFailure;
-    updateBoxVisible.value = false;
+
     const attemptId = snapshot.installFailure.attemptId;
     if (shownInstallAttempts.has(attemptId)) return;
     shownInstallAttempts.add(attemptId);
@@ -132,7 +129,7 @@ watch(desktopUpdateSnapshot, snapshot => {
     installFailure.value = undefined;
     installFailureVisible.value = false;
   }
-  showUpdateBox(snapshot.version, snapshot.hash);
+
 }, { immediate: true });
 
 onBeforeUnmount(() => stopDesktopUpdateObservation());

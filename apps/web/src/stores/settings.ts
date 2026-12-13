@@ -10,6 +10,7 @@ import { nodeToolPermissionsSchema } from "@toonflow/tool-canvas/runtime";
 import type { ReasoningEfforts, ThinkingLevel } from "@toonflow/server/modelReasoning";
 import type { ProviderSources } from "@toonflow/server/channel";
 import http from "@/lib/http";
+import { actualPlatform } from "@/lib/platform";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
 import "element-plus/es/components/message/style/css";
 
@@ -152,7 +153,7 @@ export const toonflowAccountToken = computed(() => {
 export const customProviders = computed<CustomProvider[]>(() => {
   const providers = Array.isArray(settings.value.customProviders) ? [...settings.value.customProviders] : [];
   const accountProvider = settings.value.toonflowProvider as CustomProvider | null | undefined;
-  if (toonflowAccountToken.value && (accountProvider?.id === "Toonflow" || accountProvider?.id === "toonflow")) providers.unshift(accountProvider);
+  if (!actualPlatform.isLocalDesktop && toonflowAccountToken.value && (accountProvider?.id === "Toonflow" || accountProvider?.id === "toonflow")) providers.unshift(accountProvider);
   return providers.filter((item): item is CustomProvider => !!item && typeof item.id === "string" && typeof item.label === "string" && Array.isArray(item.models)
     && item.models.every((model: CustomProviderModel) => !!model && typeof model.id === "string" && typeof model.label === "string"));
 });
@@ -166,7 +167,7 @@ export async function refreshToonflowProvider() {
   toonflowProviderError.value = "";
   toonflowProviderLoading.value = false;
   const token = toonflowAccountToken.value;
-  if (multiTenantEnabled.value || !token) { providerRequest = undefined; return; }
+  if (actualPlatform.isLocalDesktop || multiTenantEnabled.value || !token) { providerRequest = undefined; return; }
   const request = new AbortController();
   providerRequest = request;
   toonflowProviderLoading.value = true;

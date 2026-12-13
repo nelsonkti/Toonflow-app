@@ -167,6 +167,11 @@ const savingUpdateUrl = ref(false);
 const updateUrlError = ref("");
 
 async function openUpdateBox() {
+  if (actualPlatform.isLocalDesktop) {
+    const { policySection } = await import("@/stores/desktopPolicy");
+    policySection.value = "changelog";
+    return;
+  }
   if (openingUpdateBox.value) return;
   openingUpdateBox.value = true;
   try {

@@ -139,6 +139,27 @@ export async function readProviderFile(req: Request, token: string) {
   return { name: basename(selected.path), source: await providerFile.text(), lastModified: providerFile.lastModified };
 }
 
+export async function getDesktopPolicy(req: Request) {
+  const { version, channel } = await getDesktopRuntime(req).updater.getLocalInfo();
+  const platform = process.platform === "win32" ? "win" : process.platform === "darwin" ? "macos" : "linux";
+  const arch = process.arch;
+  const target = { version, platform, arch, channel };
+  if (channel !== "stable") return target;
+  const query = new URLSearchParams({ platform, arch, version });
+  try {
+    const response = await fetch(`${nexApiServerOrigin}/api/xiuying/version/check?${query}`, { redirect: "error", signal: AbortSignal.timeout(4500), cache: "no-store" });
+    if (!response.ok) return target;
+    const result = await response.json() as { success: boolean; data?: { installerFile?: string } };
+    const data = result.data;
+    if (!result.success || !data) return target;
+    const installer = data.installerFile;
+    const downloadUrl = installer && /^[a-zA-Z0-9][a-zA-Z0-9._-]+\.(exe|pkg|deb)$/.test(installer) ? `${updateBaseUrls.official}/${installer}` : "";
+    return { ...target, policy: { ...data, downloadUrl } };
+  } catch {
+    return target;
+  }
+}
+
 export async function getDesktopUpdate(req: Request): Promise<updateSnapshot> {
   const { updater } = getDesktopRuntime(req);
   const state = getDesktopState(req);
@@ -255,6 +276,16 @@ export async function applyDesktopUpdate(req: Request): Promise<void> {
     await assertUpdateVersion(updater, state);
     const target = updater.updateInfo();
     if (!target?.version || !target.hash) throw new Error("更新包缺少目标版本或构建号，请重新下载。");
+    if (updateBaseUrl === updateBaseUrls.official) {
+      const { version, hash } = target;
+      state.checkedBaseUrl = undefined;
+      const result = await withUpdateSource(updater, updateBaseUrl, () => updater.checkForUpdate());
+      if (result.error) throw new Error(result.error);
+      const current = updater.updateInfo();
+      if (getUpdateBaseUrl() !== updateBaseUrl || !current?.updateReady || current.version !== version || current.hash !== hash)
+        throw new Error("更新已撤回或目标已变更，请重新检查更新。");
+      state.checkedBaseUrl = updateBaseUrl;
+    }
     if (updater.usesSystemInstaller) {
       // 用户可在系统安装器中取消或稍后安装，打开窗口就释放互斥，允许再次打开。
       await withUpdateSource(updater, updateBaseUrl, () => updater.applyUpdate!());

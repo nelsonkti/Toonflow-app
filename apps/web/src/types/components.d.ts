@@ -28,6 +28,7 @@ declare module 'vue' {
     ContextUsage: typeof import('./../components/agent/conversation/contextUsage.vue')['default']
     Conversation: typeof import('./../components/agent/conversation.vue')['default']
     CreativeOutput: typeof import('./../components/creativeOutput.vue')['default']
+    DesktopMessages: typeof import('./../components/desktopMessages.vue')['default']
     DesktopQuit: typeof import('./../components/desktopQuit.vue')['default']
     Developer: typeof import('./../components/settings/panels/developer/index.vue')['default']
     DevelopmentNotice: typeof import('./../components/settings/panels/multiTenant/developmentNotice.vue')['default']

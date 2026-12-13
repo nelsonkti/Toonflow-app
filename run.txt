@@ -23,38 +23,46 @@ http://localhost:5173
 
 
 
+发布前先阅读 apps/updateServer/readme.md，并在 new-api 后台「秀影 → 客户端版本」建立目标平台草稿。
+在发布机 apps/updateServer 目录中执行（下列为示例，不是本地打包步骤）：
 bun run publish <产物目录> /mnt/cos/xiuying/desktop
+完整包验证通过后再发布。最低支持版本留空为普通更新；确认升级成功后再设置强更。
 
 
 
 
-打包
-cd G:\workspace\go\nex-api-and-sotto\Toonflow-app
-
-$env:Path = "$HOME\.hutch\toolchains\bun\1.4.5\windows-x64;$env:Path"
-$env:NODE_OPTIONS = '--experimental-strip-types'
-
-if ((bun --version) -ne '1.4.5') { throw 'Bun 版本不正确' }
-
-bun run build:desktop
-if ($LASTEXITCODE -eq 0) { bun run package:desktop }
-
-安装 Visual Studio C++ 生成工具
+Windows 桌面打包（PowerShell；在 Toonflow-app 根目录执行）
+首次准备：安装 NSIS、Visual Studio C++ 生成工具和 Windows SDK，完成 docs/development.md 中的依赖安装与 Electrobun prepare。
+winget install --id NSIS.NSIS --exact --source winget
 winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 
-
-生成最终安装包
-cd G:\workspace\go\nex-api-and-sotto\Toonflow-app
-
+# 本机使用 Hutch 已准备的 Bun；Node 22.17 加载 TS 配置时需要类型剥离。
 $env:Path = "$HOME\.hutch\toolchains\bun\1.4.5\windows-x64;$env:Path"
 $env:NODE_OPTIONS = '--experimental-strip-types'
+if ((bun --version) -ne '1.4.5') { throw 'Bun 版本不正确' }
+if (-not (Test-Path '.hutch\dependencies.lock')) { throw '请先完成 Electrobun prepare' }
 
+# 正式发布前更换为未使用过的三段数字版本号，示例为增加安装前清单复核的版本。
+$env:appVersion = '2.0.2'
+# 桌面 API 环境：build:desktop 和 package:desktop 默认 online，dev:desktop 默认 local。
+# 本机联调时把 online 改成 local，并在运行客户端的电脑启动 http://127.0.0.1:3008。
+$env:XIUYING_API_ENV = 'online'  # 正式发布，使用 https://nexapi.ehytech.com
+# 账户、模型、插件市场和官方更新共用打包时选定的地址；切换环境后需重新打包并登录。
+# 只构建不打包时改用 bun run build:desktop；package:desktop 本身包含构建。
+bun run build:desktop
+
+bun run package:desktop
+if ($LASTEXITCODE -ne 0) { throw '桌面打包失败' }
+explorer .\build\desktop\artifacts
+
+Windows x64：Sotto-版本号-Setup.exe；全新安装默认 %LOCALAPPDATA%\Sotto\stable，已有安装沿用原路径。
+桌面和开始菜单入口为“秀影”。不要手动改动 build 目录或迁移旧 data 目录。
+
+打包环境
+$env:XIUYING_API_ENV = 'local'
+bun run package:desktop
+
+$env:XIUYING_API_ENV = 'online'
 bun run package:desktop
 
 
-4. 查看安装包
-explorer .\build\desktop\artifacts
-
-toonflow-版本号-Setup.exe
-
-explorer .\build\desktop\artifacts

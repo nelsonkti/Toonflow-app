@@ -29,7 +29,9 @@ Name "${appName}"
 Caption "${appName}"
 BrandingText " "
 OutFile "${outputFile}"
-InstallDir "$LOCALAPPDATA\${appIdentifier}\stable"
+!define defaultDirectory "$LOCALAPPDATA\${appFolder}\stable"
+!define legacyDirectory "$LOCALAPPDATA\${appIdentifier}\stable"
+InstallDir "${defaultDirectory}"
 ; ACT: SDK 会把 InstallLocation 改成 app 子目录，NSIS 独立保存用户选择的安装根目录。
 InstallDirRegKey HKCU "${uninstallKey}" "toonflowInstallDirectory"
 
@@ -69,6 +71,18 @@ Function .onInit
     Abort
   ${EndIf}
 !endif
+  ${If} $INSTDIR == "${defaultDirectory}"
+  ${AndIfNot} ${FileExists} "$INSTDIR\*.*"
+    ReadRegStr $0 HKCU "${uninstallKey}" "toonflowInstallDirectory"
+    ${If} $0 == ""
+      ReadINIStr $1 "${legacyDirectory}\toonflow.ini" "application" "identifier"
+      ${If} $1 == "${appIdentifier}"
+      ${OrIf} ${FileExists} "${legacyDirectory}\data\*.*"
+        StrCpy $INSTDIR "${legacyDirectory}"
+      ${EndIf}
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
 FunctionEnd
 
 !macro ensureAppStopped operation
@@ -118,7 +132,7 @@ FunctionEnd
 Function logInstallFailure
   ; ACT: 只保留最近一次失败，静默安装也能据此排查；日志写入失败不改变安装结果。
   ClearErrors
-  FileOpen $3 "$TEMP\toonflowInstall.log" w
+  FileOpen $3 "$TEMP\SottoInstall.log" w
   ${IfNot} ${Errors}
     FileWriteUTF16LE /BOM $3 "${appName} ${appVersion} ${appArch}$\r$\n失败步骤：$installStep$\r$\n安装目录：$INSTDIR$\r$\n$installDetail$\r$\n"
     FileClose $3
@@ -257,7 +271,7 @@ installApp:
   StrCpy $installStep "初始化 SDK 安装记录"
   File "/oname=$PLUGINSDIR\initializeInstall.js" "${initializeInstallScript}"
   IfErrors installFailed
-  nsExec::ExecToStack '"$INSTDIR\app\bin\bun.exe" "$PLUGINSDIR\initializeInstall.js" "$INSTDIR" "$DESKTOP" "$SMPROGRAMS"'
+  nsExec::ExecToStack '"$INSTDIR\app\bin\bun.exe" "$PLUGINSDIR\initializeInstall.js" "$INSTDIR" "$DESKTOP\${appName}.lnk" "$SMPROGRAMS\${appName}.lnk"'
   Pop $0
   Pop $1
   ${If} $0 != 0
@@ -277,23 +291,24 @@ installApp:
   WriteRegStr HKCU "${uninstallKey}" "UninstallString" '$\"$INSTDIR\UninstallNSIS.exe$\"'
   WriteRegStr HKCU "${uninstallKey}" "QuietUninstallString" '$\"$INSTDIR\UninstallNSIS.exe$\" /S'
   IfErrors installFailed
-  StrCpy $installStep "注册 toonflow:// 协议"
-  WriteRegStr HKCU "Software\Classes\toonflow" "" "URL:Toonflow Protocol"
+  StrCpy $installStep "注册${appName}链接协议"
+  WriteRegStr HKCU "Software\Classes\toonflow" "" "URL:Sotto Protocol"
   WriteRegStr HKCU "Software\Classes\toonflow" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\toonflow\DefaultIcon" "" '$\"$INSTDIR\app\Resources\app.ico$\",0'
   WriteRegStr HKCU "Software\Classes\toonflow\shell\open\command" "" '$\"$INSTDIR\app\Resources\app\protocolLauncher.exe$\" $\"%1$\"'
   IfErrors installFailed
   CreateShortCut "$DESKTOP\${appName}.lnk" "$INSTDIR\app\Resources\app\startupLauncher.exe" "" "$INSTDIR\app\Resources\app.ico"
+  CreateShortCut "$SMPROGRAMS\${appName}.lnk" "$INSTDIR\app\Resources\app\startupLauncher.exe" "" "$INSTDIR\app\Resources\app.ico"
   IfErrors 0 installDone
   ; ACT: 快捷方式不影响程序使用，失败时保留成功安装结果并告知手动启动路径。
-  MessageBox MB_OK|MB_ICONEXCLAMATION "${appName} 已安装，但无法创建桌面快捷方式。可以从以下位置启动：$\r$\n$INSTDIR\app\Resources\app\startupLauncher.exe" /SD IDOK
+  MessageBox MB_OK|MB_ICONEXCLAMATION "${appName} 已安装，但未能创建全部快捷方式（桌面、开始菜单）。可以从以下位置启动：$\r$\n$INSTDIR\app\Resources\app\startupLauncher.exe" /SD IDOK
   Goto installDone
 
 installFailed:
   DetailPrint "安装未完成，失败步骤：$installStep"
   DetailPrint "$installDetail"
   Call logInstallFailure
-  MessageBox MB_OK|MB_ICONSTOP "安装未完成。$\r$\n失败步骤：$installStep$\r$\n安装目录：$INSTDIR$\r$\n$installDetail$\r$\n$\r$\n请确认目录可写并关闭 ${appName} 后重试。$\r$\n诊断日志：$TEMP\toonflowInstall.log" /SD IDOK
+  MessageBox MB_OK|MB_ICONSTOP "安装未完成。$\r$\n失败步骤：$installStep$\r$\n安装目录：$INSTDIR$\r$\n$installDetail$\r$\n$\r$\n请确认目录可写并关闭 ${appName} 后重试。$\r$\n诊断日志：$TEMP\SottoInstall.log" /SD IDOK
   SetErrorLevel 2
   Abort
 installDone:

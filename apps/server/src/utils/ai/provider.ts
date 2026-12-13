@@ -1,6 +1,7 @@
 import { getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { getSupportedThinkingLevels, type KnownApi, type Model, type ThinkingLevelMap } from "@earendil-works/pi-ai";
 import { defaultThinkingLevels, thinkingLevels, type ThinkingLevel } from "@/lib/modelReasoning";
+import { getRuntimePlatform } from "@/lib/platform";
 import conf from "@/utils/conf";
 import { findModelContextLimits } from "@/utils/ai/modelContextLimits";
 import { validateHeaderName, validateHeaderValue } from "node:http";
@@ -59,6 +60,7 @@ export function getAccountToken() {
 }
 
 export function getAccountProvider() {
+  if (getRuntimePlatform().desktop) return undefined;
   const accountToken = getAccountToken();
   const parsed = accountProviderSchema.safeParse(conf.get("settings", {}).toonflowProvider);
   return accountToken && parsed.success && parsed.data.token ? { ...parsed.data, apiKey: parsed.data.token } : undefined;
@@ -67,7 +69,13 @@ export function getAccountProvider() {
 export function getConfiguredProviders() {
   const providers = conf.get("settings", {}).customProviders;
   const account = getAccountProvider();
-  return [...(account ? [account] : []), ...(Array.isArray(providers) ? providers.filter(item => item?.id?.toLowerCase() !== "toonflow" && (item?.id !== "xiuyingApiKey" || item.expiresAt > Date.now())) : [])];
+  const desktopOrigin = getRuntimePlatform().desktop && process.env.NEX_API_SERVER_ORIGIN;
+  const custom = Array.isArray(providers) ? providers.filter(item => {
+    if (item?.id?.toLowerCase() === "toonflow") return false;
+    if (item?.id !== "xiuyingApiKey") return true;
+    return item.expiresAt > Date.now() && (!desktopOrigin || item.apiUrl === `${desktopOrigin}/v1`);
+  }) : [];
+  return [...(account ? [account] : []), ...custom];
 }
 
 const builtinModels: Model<KnownApi>[] = getBuiltinProviders().flatMap(provider => getBuiltinModels(provider));

@@ -26,6 +26,10 @@ if (typeof manifest.hash !== "string" || !manifest.hash) throw new Error("更新
 if (typeof archiveName !== "string" || !archiveName.startsWith(prefix) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.tar\.zst$/.test(archiveName) || !names.includes(archiveName)) {
   throw new Error("更新清单引用的同前缀 .tar.zst 归档不存在或文件名无效");
 }
+if (file(join(artifactDir, manifestName)).size > 65536 || file(join(artifactDir, archiveName)).size <= 0) throw new Error("更新清单过大或归档为空");
+if (targetDir && (manifest.schemaVersion !== 1 || manifest.identifier !== "local.toonflow.desktop" || manifest.channel !== "stable"
+  || manifestParts[1] !== "stable" || !/^(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})$/.test(version)
+  || !/^[a-zA-Z0-9]{1,64}$/.test(manifest.hash))) throw new Error("发布到秀影存储目录需要有效的正式版清单、版本号和构建号");
 const publicDir = targetDir ?? join(serverDir, "public");
 // 发布到 new-api 存储目录时，历史快照放在子目录中，保持对外只暴露平铺文件。
 const releasesRoot = targetDir ? join(targetDir, ".releases") : join(serverDir, "releases");
@@ -42,20 +46,28 @@ if (hasChecksum || existsSync(join(publicDir, checksumName))) {
   if (hasChecksum) files.push(checksumName);
 }
 files.push(manifestName);
-if (manifest.platform === "macos" && manifest.pkg !== undefined) {
-  const pkgName = manifest.pkg?.file;
-  if ((pkgName !== `Sotto-${version}-macos-${manifest.arch}.pkg` && pkgName !== `toonflow-${version}-macos-${manifest.arch}.pkg`) || !names.includes(pkgName)) throw new Error("macOS 更新清单引用的 PKG 安装包不存在或文件名无效");
-  const pkg = file(join(artifactDir, pkgName));
-  if (pkg.size <= 0 || pkg.size !== manifest.pkg.size) throw new Error("macOS 安装包大小与更新清单不一致");
-  const digest = new Bun.CryptoHasher("sha256");
-  for await (const chunk of pkg.stream()) digest.update(chunk);
-  if (digest.digest("hex") !== manifest.pkg.sha256) throw new Error("macOS 安装包摘要与更新清单不一致");
-  files.unshift(pkgName);
+if (manifest.platform === "win") {
+  const installer = `Sotto-${version}${manifest.arch === "arm64" ? "-win-arm64" : ""}-Setup.exe`;
+  if (targetDir && (!names.includes(installer) || file(join(artifactDir, installer)).size <= 0)) {
+    throw new Error(`发布到秀影存储目录需要完整的 Windows 安装包：${installer}`);
+  }
+  if (names.includes(installer)) files.unshift(installer);
 }
-if (manifest.platform === "linux" && manifest.deb) {
-  const debName = `toonflow-${version}-linux-${manifest.arch}.deb`;
-  if (manifest.deb.file !== debName || !names.includes(debName)) throw new Error("Linux 更新清单引用的 Debian 安装包不存在或文件名无效");
-  files.unshift(debName);
+if (manifest.platform === "macos" || manifest.platform === "linux") {
+  const mac = manifest.platform === "macos";
+  const asset = mac ? manifest.pkg : manifest.deb;
+  if (targetDir || asset !== undefined) {
+    const suffix = mac ? `macos-${manifest.arch}.pkg` : `linux-${manifest.arch}.deb`;
+    const expected = `${mac ? "Sotto" : "toonflow"}-${version}-${suffix}`;
+    const legacy = mac && !targetDir && asset?.file === `toonflow-${version}-${suffix}`;
+    if ((!legacy && asset?.file !== expected) || !names.includes(asset.file)) throw new Error(`缺少完整安装包或清单文件名无效：${expected}`);
+    const installer = file(join(artifactDir, asset.file));
+    if (installer.size <= 0 || installer.size > 512 * 1024 * 1024 || installer.size !== asset.size) throw new Error("安装包大小无效或与更新清单不一致");
+    const digest = new Bun.CryptoHasher("sha256");
+    for await (const chunk of installer.stream()) digest.update(chunk);
+    if (digest.digest("hex") !== asset.sha256) throw new Error("安装包摘要与更新清单不一致");
+    files.unshift(asset.file);
+  }
 }
 if (files.some((name) => !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name))) throw new Error("补丁文件名无效");
 const targetFolder = manifest.platform === "win" ? manifest.arch === "x64" ? "" : "windowsArm64"
