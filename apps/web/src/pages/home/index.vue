@@ -1,4 +1,6 @@
 <template>
+  <div class="homeShell">
+  <promotionBanner v-if="activeSection === 'home' && !creativeLoginRequired && !settingsVisible" @openAccount="openAccountCenter" />
   <div class="home" :class="{ sidebarCollapsed, mobileNavOpen }" :inert="creativeLoginRequired || preparingProject || creating || opening || workspaceStore.projectLoadingVisible">
     <header class="mobileBar"><strong>秀影</strong><button ref="menuToggle" type="button" aria-controls="homeSidebar" :aria-expanded="mobileNavOpen" @click="mobileNavOpen = !mobileNavOpen">{{ mobileNavOpen ? '收起菜单' : '导航菜单' }}</button></header>
     <aside id="homeSidebar" class="homeSidebar" aria-label="首页侧栏" @keydown.esc="closeMobileNav">
@@ -59,6 +61,7 @@
     <mobileConnect v-if="showDeviceLink && !publicWeb" v-model="mobileConnectVisible" />
     <workspacePicker ref="relocationPicker" hideTrigger />
   </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -71,6 +74,7 @@ import { IconHome, IconFolder, IconWallet } from "@tabler/icons-vue";
 import logoUrl from "@toonflow/assets/sottoLogo.png";
 import { useWorkspaceStore, type Project } from "@/stores/workspace";
 import { currentUser, publicWeb } from "@/stores/multiTenant";
+import promotionBanner from "./promotionBanner.vue";
 import { creativeLoginRequired } from "@/stores/sottoCatalog";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { waitForControlValue } from "@/lib/mcpControl";
@@ -212,6 +216,7 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
 </script>
 
 <style lang="scss" scoped>
+.homeShell { display: flex; flex-direction: column; height: 100dvh; }
 .home {
   --sidebarWidth: 240px;
   --sidebarMotion: 220ms;
@@ -220,7 +225,8 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
   display: grid;
   grid-template-columns: var(--sidebarWidth) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  height: 100dvh;
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
   color: var(--el-text-color-primary);
   background: var(--el-bg-color);

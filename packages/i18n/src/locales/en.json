@@ -1,4 +1,7 @@
 {
+  "营销横幅": "Promotions",
+  "上一条活动": "Previous promotion",
+  "下一条活动": "Next promotion",
   "\n…响应已截断": "\n…response truncated",
   "\n[结果过长，已截断；请读取工作区产物]": "\n[Result too long and truncated; read the output files in the workspace]",
   "\n[模型输出达到长度限制，任务可能未完成]": "\n[Model output reached the length limit; the task may be incomplete]",
