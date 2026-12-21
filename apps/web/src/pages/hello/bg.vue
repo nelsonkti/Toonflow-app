@@ -259,6 +259,7 @@ function resize() {
 }
 
 onMounted(() => {
+  if (!window.matchMedia("(min-width: 701px) and (hover: hover) and (prefers-reduced-motion: no-preference)").matches) return;
   const canvas = filmCanvas.value!;
   context = canvas.getContext("2d");
   if (!context) return;
@@ -308,13 +309,15 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: #111213;
+  background: radial-gradient(ellipse at 76% 82%, #f3dcb1 0%, transparent 46%), radial-gradient(ellipse at 25% 52%, #667ab5 0%, transparent 52%),
+    radial-gradient(ellipse at 90% 18%, #369889 0%, transparent 48%), linear-gradient(145deg, #123f38, #467f72 48%, #a8c9ad);
   pointer-events: none;
 
   canvas {
     display: block;
     width: 100%;
     height: 100%;
+    @media (prefers-reduced-motion: reduce) { display: none; }
   }
 }
 </style>

@@ -1,5 +1,6 @@
 import type { ElectrobunConfig } from "./.hutch/devkit/api/config/ElectrobunConfig.ts";
 import runtimeInfo from "./apps/desktop/runtimeInfo.json" with { type: "json" };
+import { desktopBuildProfile } from "./apps/desktop/buildProfile.ts";
 
 const startupTarget = process.platform === "darwin" ? (process.arch === "x64" ? "macX64" : "macArm64")
   : process.platform === "win32" && process.arch === "x64" ? "windowsX64" : undefined;
@@ -9,10 +10,10 @@ export const desktopTarget = process.platform === "darwin" ? (process.arch === "
 
 export default {
   app: {
-    name: "Sotto",
-    identifier: "local.toonflow.desktop",
+    name: desktopBuildProfile.appName,
+    identifier: desktopBuildProfile.appIdentifier,
     version: process.env.appVersion ?? "2.0.0",
-    urlSchemes: ["toonflow"],
+    urlSchemes: [desktopBuildProfile.protocolScheme],
   },
   build: {
     mainProcess: "bun",
@@ -52,13 +53,13 @@ export default {
       "build/ext": "ext",
       "packages/skills": "skills",
       ...(startupTarget ? {
-        "packages/startup/assets/startup.json": "startup/startup.json",
+        "packages/assets/sottoLogo.png": "startup/sottoLogo.png",
         "packages/startup/assets/license.txt": "startup/license.txt",
         [`packages/startup/assets/${startupTarget}`]: `startup/${startupTarget}`,
       } : {}),
     },
     buildFolder: "build/desktop/app",
-    artifactFolder: `build/desktop/artifacts${desktopTarget ? `/${desktopTarget}` : ""}`,
+    artifactFolder: `${desktopBuildProfile.artifactRoot}${desktopTarget ? `/${desktopTarget}` : ""}`,
     win: {
       icon: "packages/assets/logo.ico",
       autoGrantPermissions: ["microphone", "notifications"],
@@ -78,7 +79,7 @@ export default {
   release: {
     // ACT: 构建基线默认取 new-api 的秀影安装包目录；客户端更新源由设置单独控制。
     baseUrl: process.env.XIUYING_UPDATE_BASE_URL?.trim()
-      || "https://nexapi.ehytech.com/api/xiuying/desktop",
+      || `${desktopBuildProfile.apiOrigin}/api/xiuying/desktop`,
     // ACT: 常规构建不访问更新服务器；release:desktop 显式开启增量构建。
     generatePatch: process.env.generateUpdatePatch === "1",
   },

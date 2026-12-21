@@ -34,6 +34,7 @@ export default function createLinuxDebUpdater(resourcesDirectory: string, dataDi
     busy = true;
     try {
       const info = await getLocalInfo();
+      if (info.identifier === "local.toonflow.desktop.test") return state;
       const next = await readPackageManifest(info, "linux");
       // 旧版清单未记录 DEB 摘要；同构建无须更新，不能用缺少校验值的包执行系统安装。
       if (next.hash !== info.hash && !validAsset(next.deb, `toonflow-${next.version}-linux-${process.arch}.deb`)) {

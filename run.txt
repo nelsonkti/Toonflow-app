@@ -47,7 +47,8 @@ $env:appVersion = '2.0.2'
 # 桌面 API 环境：build:desktop 和 package:desktop 默认 online，dev:desktop 默认 local。
 # 本机联调时把 online 改成 local，并在运行客户端的电脑启动 http://127.0.0.1:3008。
 $env:XIUYING_API_ENV = 'online'  # 正式发布，使用 https://nexapi.ehytech.com
-# 账户、模型、插件市场和官方更新共用打包时选定的地址；切换环境后需重新打包并登录。
+# 账户、模型、插件市场和版本服务共用打包时选定的地址；切换环境后需重新打包并登录。
+# local 测试包接收本地公告和更新日志，不参与正式版升级或强更；正式包仍支持切换更新源。
 # 只构建不打包时改用 bun run build:desktop；package:desktop 本身包含构建。
 bun run build:desktop
 
@@ -55,14 +56,20 @@ bun run package:desktop
 if ($LASTEXITCODE -ne 0) { throw '桌面打包失败' }
 explorer .\build\desktop\artifacts
 
-Windows x64：Sotto-版本号-Setup.exe；全新安装默认 %LOCALAPPDATA%\Sotto\stable，已有安装沿用原路径。
-桌面和开始菜单入口为“秀影”。不要手动改动 build 目录或迁移旧 data 目录。
+正式 Windows x64：Sotto-版本号-Setup.exe；全新安装默认 %LOCALAPPDATA%\Sotto\stable，已有安装沿用原路径。
+正式版桌面和开始菜单入口为“秀影”，测试版为“秀影测试版”。不要手动改动 build 目录或迁移旧 data 目录。
 
 打包环境
+# local：生成独立测试包 Sotto-Test-版本号-Setup.exe，安装到 %LOCALAPPDATA%\Sotto-Test\stable。
 $env:XIUYING_API_ENV = 'local'
+$env:appVersion = '2.0.2'
 bun run package:desktop
+explorer .\build\desktop\artifactsTest
 
+# online：生成正式包 Sotto-版本号-Setup.exe，安装到 %LOCALAPPDATA%\Sotto\stable。
 $env:XIUYING_API_ENV = 'online'
+$env:appVersion = '2.0.2'
 bun run package:desktop
+explorer .\build\desktop\artifacts
 
 

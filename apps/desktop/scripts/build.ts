@@ -4,7 +4,6 @@ import { dirname, resolve } from "node:path";
 import copyDocumentPackages from "../../server/scripts/copyDocumentPackages";
 import copySandboxPackages from "../../server/scripts/copySandboxPackages";
 import signWindows from "./signWindows";
-import desktopConfig from "../../../electrobun.config";
 import prepareRuntime from "./prepareRuntime";
 import prepareMacRuntime from "./prepareMacRuntime";
 
@@ -24,9 +23,10 @@ if (!["darwin", "win32", "linux"].includes(process.platform) || !["x64", "arm64"
   throw new Error("桌面构建需要 Windows、macOS 或 Linux 的 x64/arm64 环境。");
 }
 if (mode === "dev") process.env.TOONFLOW_DATA_DIR = resolve(projectDir, "data");
-const apiEnvironment = process.env.XIUYING_API_ENV?.trim() || (mode === "dev" ? "local" : "online");
-if (apiEnvironment !== "local" && apiEnvironment !== "online") throw new Error("XIUYING_API_ENV 只能是 local 或 online");
-const apiOrigin = apiEnvironment === "local" ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com";
+if (mode === "dev" && !process.env.XIUYING_API_ENV?.trim()) process.env.XIUYING_API_ENV = "local";
+const { desktopBuildProfile } = await import("../buildProfile");
+const { default: desktopConfig } = await import("../../../electrobun.config");
+const { apiEnvironment, apiOrigin } = desktopBuildProfile;
 console.info(`秀影桌面 API：${apiEnvironment} (${apiOrigin})`);
 if (isMac) {
   const startupTarget = process.arch === "x64" ? "macX64" : "macArm64";
@@ -137,7 +137,7 @@ const cli = resolve(projectDir, "apps/desktop/node_modules/electrobun/bin/electr
 if (isMac && mode !== "dev" && process.env.TOONFLOW_EXTERNAL_RUNTIME === "1") await prepareMacRuntime();
 // ACT: SDK 调用 Windows PowerShell 压缩产物，避免继承 PowerShell 7 的同名模块。
 if (isWindows && mode !== "dev") buildEnv.PSModulePath = resolve(process.env.WINDIR!, "System32/WindowsPowerShell/v1.0/Modules");
-await $`${process.execPath} ${cli} ${mode === "dev" ? "dev" : "build"} ${mode === "dev" ? [] : ["--env=stable"]}`.cwd(projectDir).env(buildEnv);
+await $`${process.execPath} ${cli} ${mode === "dev" ? "dev" : "build"} ${mode === "dev" ? [] : [`--env=${desktopBuildProfile.buildChannel}`]}`.cwd(projectDir).env(buildEnv);
 if (mode === "package") {
   await $`${process.execPath} ${resolve(import.meta.dir, isMac ? "packageMacPkg.ts" : isWindows ? "packageWindows.ts" : "packageLinux.ts")}`.cwd(projectDir).env(buildEnv);
 }

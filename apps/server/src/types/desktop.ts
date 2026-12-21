@@ -1,6 +1,21 @@
 export type PluginInstallType = "node" | "tool" | "skill" | "provider" | "agent" | "ext";
 export type PluginInstallRequest = { type: PluginInstallType; url: string; fileName: string };
 
+export type desktopNotice = {
+  id: string; title: string; body: string; start: number; end: number; level: "normal" | "important" | "urgent";
+  mode: "banner" | "dialog" | "inbox"; frequency: "once" | "startup" | "daily"; audience: "all" | "signedIn"; closable: boolean;
+};
+export type desktopPolicy = {
+  hasUpdate: boolean; forceUpdate: boolean; latestVersion?: string; minSupportedVersion?: string; hash?: string; downloadUrl?: string;
+  title?: string; description?: string; forceUpdateMessage?: string; delivery?: "installer";
+  announcements: desktopNotice[]; changelog: { version: string; title: string; notes: string }[];
+};
+export type websiteInstaller = { version: string; url: string };
+export type desktopPolicyResponse = {
+  platform: string; arch: string; version: string; channel: string; isTestBuild: boolean;
+  policy?: desktopPolicy; websiteInstaller?: websiteInstaller;
+};
+
 export type desktopUpdateAttempt = {
   attemptId: string;
   runtimeId: string;
@@ -21,6 +36,7 @@ export type updateSnapshot = {
   updateReady: boolean;
   updating: boolean;
   canUpdate: boolean;
+  isTestBuild: boolean;
   usesSystemInstaller?: boolean;
   updateProgress?: { phase: "downloading" | "preparing"; received: number; total?: number };
   installFailure?: {
@@ -50,7 +66,7 @@ export interface DesktopRuntime {
   openDevTools(): void;
   updater: {
     usesSystemInstaller?: boolean;
-    getLocalInfo(): Promise<{ version: string; channel: string; hash: string; baseUrl: string }>;
+    getLocalInfo(): Promise<{ identifier: string; version: string; channel: string; hash: string; baseUrl: string }>;
     updateInfo(): { version?: string; hash?: string; error?: string; installError?: string; updateAvailable?: boolean; updateReady?: boolean; updateProgress?: updateSnapshot["updateProgress"] } | undefined;
     checkForUpdate(): Promise<{ error?: string }>;
     onStatusChange?(callback: ((entry: { status: string; details?: { bytesDownloaded?: number; totalBytes?: number } }) => void) | null): void;

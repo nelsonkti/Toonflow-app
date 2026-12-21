@@ -20,6 +20,10 @@ export function validAsset(value: packageAsset | undefined, name: string): value
     && Number.isSafeInteger(value.size) && value.size > 0 && value.size <= maxSize;
 }
 
+export function isSupportedDesktopIdentifier(value: unknown): value is string {
+  return value === "local.toonflow.desktop" || value === "local.toonflow.desktop.test";
+}
+
 export async function matches(path: string, sha256: string, size?: number) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (!stat?.isFile() || stat.size > maxSize || (size !== undefined && size !== stat.size)) return false;
@@ -51,7 +55,7 @@ async function fetchAsset(baseUrl: string, name: string, signal: AbortSignal) {
 
 export function readInstalledVersion(resourcesDirectory: string, channels: string[]): versionInfo {
   const info = JSON.parse(readFileSync(join(resourcesDirectory, "version.json"), "utf8"));
-  if (info?.identifier !== "local.toonflow.desktop" || !channels.includes(info.channel) || typeof info.version !== "string"
+  if (!isSupportedDesktopIdentifier(info?.identifier) || !channels.includes(info.channel) || typeof info.version !== "string"
     || !versionPattern.test(info.version) || typeof info.hash !== "string" || !buildPattern.test(info.hash)
     || typeof info.baseUrl !== "string") throw new Error(t`桌面安装标识无效，请重新安装`);
   return info;

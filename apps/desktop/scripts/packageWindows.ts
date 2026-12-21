@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameS
 import { file, write } from "@toonflow/file/bun";
 import { dirname, join, resolve } from "node:path";
 import desktopConfig from "../../../electrobun.config";
+import { desktopBuildProfile } from "../buildProfile";
 import signWindows from "./signWindows";
 
 if (process.platform !== "win32" || !["x64", "arm64"].includes(process.arch)) {
@@ -31,8 +32,9 @@ const runningChecker = join(nsisDir, "checkRunning.exe");
 const assemblyInfo = resolve("build/desktop/protocol/assemblyInfo.cs");
 const initializeInstallScript = join(nsisDir, "initializeInstall.js");
 const quotePowerShell = (value: string) => `'${value.replaceAll("'", "''")}'`;
-const manifest = await file(join(artifactDir, `stable-win-${process.arch}-update.json`)).json();
-if (manifest.version !== desktopConfig.app.version || manifest.platform !== "win" || manifest.arch !== process.arch) {
+const manifest = await file(join(artifactDir, `${desktopBuildProfile.buildChannel}-win-${process.arch}-update.json`)).json();
+if (manifest.version !== desktopConfig.app.version || manifest.identifier !== desktopConfig.app.identifier
+  || manifest.channel !== desktopBuildProfile.buildChannel || manifest.platform !== "win" || manifest.arch !== process.arch) {
   throw new Error("构建产物版本或架构不一致，请重新构建。");
 }
 const assemblySource = await file(assemblyInfo).text();
@@ -195,9 +197,9 @@ foreach ($path in @(${helpers.map(name => quotePowerShell(join(stagingDir, name)
   const signingArgs = process.env.windowsSigningThumbprint?.trim()
     ? [`/DwindowsSignCommand="${process.execPath}" "${join(import.meta.dirname, "signWindows.ts")}"`]
     : [];
-  await $`${makensis} /INPUTCHARSET UTF8 ${signingArgs} /DwebView2Dir=${webViewDir} /DrunningChecker=${runningChecker} /DupdateHelper=${updateHelper} /DruntimeDownloader=${runtimeDownloader} /DappIcon=${appIcon} /DappVersion=${
+  await $`${makensis} /INPUTCHARSET UTF8 ${signingArgs} /DwebView2Dir=${webViewDir} /DrunningChecker=${runningChecker} /DupdateHelper=${updateHelper} /DruntimeDownloader=${runtimeDownloader} /DappIcon=${appIcon} /DappName=${desktopBuildProfile.displayName} /DappProtocol=${desktopBuildProfile.protocolScheme} /DappChannel=${desktopBuildProfile.buildChannel} /DappVersion=${
     desktopConfig.app.version
-  } /DappArch=${process.arch} /DappFolder=${desktopConfig.app.name} /DappIdentifier=${desktopConfig.app.identifier} /DappTar=${installerTar} /DappHash=${manifest.hash} /DoutputFile=${stagedOutputFile} /DinitializeInstallScript=${initializeInstallScript} ${join(installerDir, "installer.nsi")}`;
+  } /DappArch=${process.arch} /DappFolder=${desktopConfig.app.name} /DlegacyAppFolder=${desktopBuildProfile.displayName} /DappIdentifier=${desktopConfig.app.identifier} /DappTar=${installerTar} /DappHash=${manifest.hash} /DoutputFile=${stagedOutputFile} /DinitializeInstallScript=${initializeInstallScript} ${join(installerDir, "installer.nsi")}`;
   await signWindows([stagedOutputFile]);
   renameSync(stagedOutputFile, outputFile);
   console.log(`NSIS 安装包：${outputFile}`);

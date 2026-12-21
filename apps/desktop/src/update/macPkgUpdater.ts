@@ -51,7 +51,7 @@ export default function createMacPkgUpdater(resourcesDirectory: string) {
     state = { version: "", hash: "", updateAvailable: false, updateReady: false, error: "" };
     try {
       const info = await getLocalInfo();
-      if (info.channel !== "stable") return state;
+      if (info.channel !== "stable" || info.identifier === "local.toonflow.desktop.test") return state;
       checkRunningVersion();
       const baseUrl = info.baseUrl;
       const next = await readPackageManifest(info, "macos");

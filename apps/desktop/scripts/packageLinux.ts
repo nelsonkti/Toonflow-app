@@ -3,6 +3,7 @@ import { chmod, copyFile, mkdir, mkdtemp, realpath, rename, rm, writeAtomic } fr
 import { file, write } from "@toonflow/file/bun";
 import { dirname, join, resolve } from "node:path";
 import desktopConfig from "../../../electrobun.config";
+import { desktopBuildProfile } from "../buildProfile";
 import prepareRuntime from "./prepareRuntime";
 
 if (process.platform !== "linux" || !["x64", "arm64"].includes(process.arch)) {
@@ -15,11 +16,11 @@ const stagingParent = resolve(projectDir, "build/desktop/deb");
 const version = desktopConfig.app.version;
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("Linux 版本号必须为 X.Y.Z。");
 const runtime = prepareRuntime();
-const prefix = `stable-linux-${process.arch}`;
+const prefix = `${desktopBuildProfile.buildChannel}-linux-${process.arch}`;
 const manifestPath = join(artifactDir, `${prefix}-update.json`);
 const manifest = await file(manifestPath).json();
 if (manifest.version !== version || manifest.platform !== "linux" || manifest.arch !== process.arch
-  || manifest.identifier !== desktopConfig.app.identifier || manifest.channel !== "stable") {
+  || manifest.identifier !== desktopConfig.app.identifier || manifest.channel !== desktopBuildProfile.buildChannel) {
   throw new Error("Linux 构建产物的版本、平台或应用标识不一致，请重新构建。");
 }
 const archiveName = manifest.artifact?.file;
@@ -30,10 +31,11 @@ if (typeof archiveName !== "string" || !archiveName.startsWith(`${prefix}-`)
 
 await mkdir(stagingParent, { recursive: true });
 const stagingDir = await mkdtemp(join(stagingParent, "payload"));
-const outputName = `toonflow-${version}-linux-${process.arch}.deb`;
+const packageName = desktopBuildProfile.protocolScheme;
+const outputName = `${packageName}-${version}-linux-${process.arch}.deb`;
 try {
   const packageRoot = join(stagingDir, "package");
-  const appRoot = join(packageRoot, "opt/toonflow");
+  const appRoot = join(packageRoot, "opt", packageName);
   const controlDir = join(packageRoot, "DEBIAN");
   const binDir = join(packageRoot, "usr/bin");
   const desktopDir = join(packageRoot, "usr/share/applications");
@@ -54,7 +56,8 @@ try {
     if (!await file(join(appRoot, name)).exists()) throw new Error(`Linux 应用缺少 ${name}，请重新构建。`);
   }
   const appVersion = await file(join(appRoot, "Resources/version.json")).json();
-  if (appVersion.version !== version || appVersion.hash !== manifest.hash) throw new Error("Linux 应用与更新清单不一致。");
+  if (appVersion.version !== version || appVersion.hash !== manifest.hash || appVersion.identifier !== manifest.identifier
+    || appVersion.channel !== manifest.channel) throw new Error("Linux 应用与更新清单不一致。");
   await chmod(join(appRoot, "bin/launcher"), 0o755);
   const applyHelper = join(appRoot, "bin/applyLinuxDeb");
   await copyFile(resolve(projectDir, "apps/desktop/installer/applyLinuxDeb.sh"), applyHelper);
@@ -70,6 +73,7 @@ try {
   const installer = await file(resolve(projectDir, "apps/desktop/installer/installLinuxRuntime.sh")).text();
   if (installer.split("# runtimeConfig").length !== 2) throw new Error("Linux 运行时安装脚本缺少唯一配置入口。");
   const runtimeConfig = {
+    packageName,
     runtimeVersion: runtime.version,
     runtimeArch: runtime.arch,
     archiveSize: runtime.archiveSize,
@@ -87,24 +91,25 @@ try {
     await writeAtomic(join(controlDir, name), installerScript, { mode: 0o755 });
   }
 
-  await writeAtomic(join(binDir, "toonflow"), [
+  await writeAtomic(join(binDir, packageName), [
     "#!/bin/sh",
     "export TOONFLOW_INSTALL_METHOD=deb",
-    'exec /opt/toonflow/bin/bun /opt/toonflow/Resources/app/linuxLauncher.js "$@"',
+    `exec /opt/${packageName}/bin/bun /opt/${packageName}/Resources/app/linuxLauncher.js "$@"`,
     "",
   ].join("\n"), { mode: 0o755 });
-  await writeAtomic(join(desktopDir, "toonflow.desktop"), [
-    "[Desktop Entry]", "Version=1.0", "Type=Application", "Name=Sotto", "Name[zh_CN]=秀影",
-    "Exec=/usr/bin/toonflow %u", "Icon=toonflow", "Terminal=false", "StartupNotify=true",
-    "Categories=AudioVideo;Graphics;", "MimeType=x-scheme-handler/toonflow;", "",
+  await writeAtomic(join(desktopDir, `${packageName}.desktop`), [
+    "[Desktop Entry]", "Version=1.0", "Type=Application", `Name=${desktopConfig.app.name}`, `Name[zh_CN]=${desktopBuildProfile.displayName}`,
+    `Exec=/usr/bin/${packageName} %u`, `Icon=${packageName}`, "Terminal=false", "StartupNotify=true",
+    "Categories=AudioVideo;Graphics;", `MimeType=x-scheme-handler/${desktopBuildProfile.protocolScheme};`, "",
   ].join("\n"), { mode: 0o644 });
-  await copyFile(resolve(projectDir, "packages/assets/logo.iconset/icon_256x256.png"), join(iconDir, "toonflow.png"));
-  await chmod(join(iconDir, "toonflow.png"), 0o644);
+  const iconPath = join(iconDir, `${packageName}.png`);
+  await copyFile(resolve(projectDir, "packages/assets/logo.iconset/icon_256x256.png"), iconPath);
+  await chmod(iconPath, 0o644);
   const sizeKiB = (await $`du -sk ${join(packageRoot, "opt")} ${join(packageRoot, "usr")}`.text())
     .trim().split("\n").reduce((sum, line) => sum + Number(line.split(/\s+/)[0]), 0)
     + Math.ceil(runtime.executableSize / 1024);
   await writeAtomic(join(controlDir, "control"), [
-    "Package: toonflow", `Version: ${version}`, "Section: graphics", "Priority: optional",
+    `Package: ${packageName}`, `Version: ${version}`, "Section: graphics", "Priority: optional",
     `Architecture: ${process.arch === "x64" ? "amd64" : "arm64"}`,
     "Maintainer: HBAI-Ltd <ltlctools@outlook.com>",
     `Installed-Size: ${sizeKiB}`,

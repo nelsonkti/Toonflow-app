@@ -6,7 +6,18 @@ XPStyle on
 ManifestDPIAware true
 SetFont "Microsoft YaHei UI" 9
 
+!ifndef appName
 !define appName "秀影"
+!endif
+!ifndef appProtocol
+!define appProtocol "toonflow"
+!endif
+!ifndef appChannel
+!define appChannel "stable"
+!endif
+!ifndef legacyAppFolder
+!define legacyAppFolder ""
+!endif
 VIProductVersion "${appVersion}.0"
 VIFileVersion "${appVersion}.0"
 VIAddVersionKey /LANG=2052 "ProductName" "${appName}"
@@ -19,7 +30,7 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "Copyright (c) HBAI-Ltd"
 !ifdef windowsSignCommand
   !uninstfinalize '${windowsSignCommand} "%1"' = 0
 !endif
-!define uninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\${appIdentifier}.stable"
+!define uninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\${appIdentifier}.${appChannel}"
 Var removeUserData
 Var removeUserDataCheckbox
 Var installStep
@@ -29,8 +40,9 @@ Name "${appName}"
 Caption "${appName}"
 BrandingText " "
 OutFile "${outputFile}"
-!define defaultDirectory "$LOCALAPPDATA\${appFolder}\stable"
-!define legacyDirectory "$LOCALAPPDATA\${appIdentifier}\stable"
+!define defaultDirectory "$LOCALAPPDATA\${appFolder}\${appChannel}"
+!define legacyDirectory "$LOCALAPPDATA\${appIdentifier}\${appChannel}"
+!define legacyAppDirectory "$LOCALAPPDATA\${legacyAppFolder}\${appChannel}"
 InstallDir "${defaultDirectory}"
 ; ACT: SDK 会把 InstallLocation 改成 app 子目录，NSIS 独立保存用户选择的安装根目录。
 InstallDirRegKey HKCU "${uninstallKey}" "toonflowInstallDirectory"
@@ -79,6 +91,13 @@ Function .onInit
       ${If} $1 == "${appIdentifier}"
       ${OrIf} ${FileExists} "${legacyDirectory}\data\*.*"
         StrCpy $INSTDIR "${legacyDirectory}"
+      ${EndIf}
+      ${If} $INSTDIR == "${defaultDirectory}"
+      ${AndIf} ${FileExists} "${legacyAppDirectory}\toonflow.ini"
+        ReadINIStr $1 "${legacyAppDirectory}\toonflow.ini" "application" "identifier"
+        ${If} $1 == "${appIdentifier}"
+          StrCpy $INSTDIR "${legacyAppDirectory}"
+        ${EndIf}
       ${EndIf}
     ${EndIf}
     ClearErrors
@@ -292,10 +311,10 @@ installApp:
   WriteRegStr HKCU "${uninstallKey}" "QuietUninstallString" '$\"$INSTDIR\UninstallNSIS.exe$\" /S'
   IfErrors installFailed
   StrCpy $installStep "注册${appName}链接协议"
-  WriteRegStr HKCU "Software\Classes\toonflow" "" "URL:Sotto Protocol"
-  WriteRegStr HKCU "Software\Classes\toonflow" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\toonflow\DefaultIcon" "" '$\"$INSTDIR\app\Resources\app.ico$\",0'
-  WriteRegStr HKCU "Software\Classes\toonflow\shell\open\command" "" '$\"$INSTDIR\app\Resources\app\protocolLauncher.exe$\" $\"%1$\"'
+  WriteRegStr HKCU "Software\Classes\${appProtocol}" "" "URL:Sotto Protocol"
+  WriteRegStr HKCU "Software\Classes\${appProtocol}" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\${appProtocol}\DefaultIcon" "" '$\"$INSTDIR\app\Resources\app.ico$\",0'
+  WriteRegStr HKCU "Software\Classes\${appProtocol}\shell\open\command" "" '$\"$INSTDIR\app\Resources\app\protocolLauncher.exe$\" $\"%1$\"'
   IfErrors installFailed
   CreateShortCut "$DESKTOP\${appName}.lnk" "$INSTDIR\app\Resources\app\startupLauncher.exe" "" "$INSTDIR\app\Resources\app.ico"
   CreateShortCut "$SMPROGRAMS\${appName}.lnk" "$INSTDIR\app\Resources\app\startupLauncher.exe" "" "$INSTDIR\app\Resources\app.ico"
@@ -370,9 +389,9 @@ Section "Uninstall"
     IfErrors uninstallMetadataFailed
   ${EndIf}
   ClearErrors
-  ReadRegStr $0 HKCU "Software\Classes\toonflow\shell\open\command" ""
+  ReadRegStr $0 HKCU "Software\Classes\${appProtocol}\shell\open\command" ""
   ${If} $0 == '$\"$INSTDIR\app\Resources\app\protocolLauncher.exe$\" $\"%1$\"'
-    DeleteRegKey HKCU "Software\Classes\toonflow"
+    DeleteRegKey HKCU "Software\Classes\${appProtocol}"
     IfErrors uninstallMetadataFailed
   ${EndIf}
   ClearErrors

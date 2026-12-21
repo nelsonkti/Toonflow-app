@@ -1,10 +1,121 @@
 import { dlopen, ptr } from "bun:ffi";
 import { readFileSync } from "@toonflow/file";
 import { join, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
+
+type PngImage = { width: number; height: number; pixels: Uint8Array };
+
+function paeth(left: number, above: number, upperLeft: number) {
+  const estimate = left + above - upperLeft;
+  const leftDistance = Math.abs(estimate - left);
+  const aboveDistance = Math.abs(estimate - above);
+  const upperLeftDistance = Math.abs(estimate - upperLeft);
+  return leftDistance <= aboveDistance && leftDistance <= upperLeftDistance ? left
+    : aboveDistance <= upperLeftDistance ? above : upperLeft;
+}
+
+function decodePng(data: Uint8Array): PngImage {
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (data.length < signature.length || !signature.every((value, index) => data[index] === value)) throw new Error("PNG startup logo format is invalid");
+  let offset = signature.length;
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlaceMethod = 0;
+  const compressed: Uint8Array[] = [];
+  while (offset + 12 <= data.length) {
+    const length = new DataView(data.buffer, data.byteOffset + offset, 4).getUint32(0);
+    const type = String.fromCharCode(...data.subarray(offset + 4, offset + 8));
+    const chunk = data.subarray(offset + 8, offset + 8 + length);
+    offset += length + 12;
+    if (type === "IHDR") {
+      if (chunk.length !== 13) throw new Error("PNG startup logo header is invalid");
+      const header = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      width = header.getUint32(0);
+      height = header.getUint32(4);
+      bitDepth = chunk[8]!;
+      colorType = chunk[9]!;
+      interlaceMethod = chunk[12]!;
+    } else if (type === "IDAT") {
+      compressed.push(chunk);
+    } else if (type === "IEND") {
+      break;
+    }
+  }
+  if (!width || !height || bitDepth !== 8 || colorType !== 6 || interlaceMethod !== 0 || !compressed.length) {
+    throw new Error("Startup logo must be an 8-bit RGBA PNG");
+  }
+  const compressedData = Buffer.concat(compressed.map(chunk => Buffer.from(chunk)));
+  const scanlines = new Uint8Array(inflateSync(compressedData));
+  const rowBytes = width * 4;
+  const expectedLength = (rowBytes + 1) * height;
+  if (scanlines.length !== expectedLength) throw new Error("PNG startup logo data length is invalid");
+  const pixels = new Uint8Array(width * height * 4);
+  const previous = new Uint8Array(rowBytes);
+  let sourceOffset = 0;
+  for (let y = 0; y < height; y++) {
+    const filter = scanlines[sourceOffset++]!;
+    const row = pixels.subarray(y * rowBytes, (y + 1) * rowBytes);
+    for (let x = 0; x < rowBytes; x++) {
+      const value = scanlines[sourceOffset++]!;
+      const left = x >= 4 ? row[x - 4]! : 0;
+      const above = previous[x]!;
+      const upperLeft = x >= 4 ? previous[x - 4]! : 0;
+      row[x] = filter === 0 ? value
+        : filter === 1 ? (value + left) & 0xff
+          : filter === 2 ? (value + above) & 0xff
+            : filter === 3 ? (value + Math.floor((left + above) / 2)) & 0xff
+              : filter === 4 ? (value + paeth(left, above, upperLeft)) & 0xff
+                : (() => { throw new Error(`PNG startup logo filter is invalid: ${filter}`); })();
+    }
+    previous.set(row);
+  }
+  return { width, height, pixels };
+}
+
+function renderPng(image: PngImage, width: number, height: number, target: Uint8Array) {
+  target.fill(0);
+  const scale = Math.min(width / image.width, height / image.height, 1);
+  const drawWidth = Math.max(1, Math.round(image.width * scale));
+  const drawHeight = Math.max(1, Math.round(image.height * scale));
+  const offsetX = Math.floor((width - drawWidth) / 2);
+  const offsetY = Math.floor((height - drawHeight) / 2);
+  for (let y = 0; y < drawHeight; y++) {
+    const sourceY = Math.min(image.height - 1, Math.floor(y * image.height / drawHeight));
+    for (let x = 0; x < drawWidth; x++) {
+      const sourceX = Math.min(image.width - 1, Math.floor(x * image.width / drawWidth));
+      const sourceOffset = (sourceY * image.width + sourceX) * 4;
+      const alpha = image.pixels[sourceOffset + 3]!;
+      const targetOffset = ((offsetY + y) * width + offsetX + x) * 4;
+      target[targetOffset] = Math.round(image.pixels[sourceOffset + 2]! * alpha / 255);
+      target[targetOffset + 1] = Math.round(image.pixels[sourceOffset + 1]! * alpha / 255);
+      target[targetOffset + 2] = Math.round(image.pixels[sourceOffset]! * alpha / 255);
+      target[targetOffset + 3] = alpha;
+    }
+  }
+}
+
+function createStaticSplashPlayer(assetDir: string, width: number, height: number, pixels: Uint8Array) {
+  const image = decodePng(readFileSync(join(assetDir, "sottoLogo.png")));
+  renderPng(image, width, height, pixels);
+  let finished = false;
+  return {
+    pixels,
+    draw() { return finished; },
+    finish() { finished = true; },
+    close() {},
+  };
+}
 
 export function createSplashPlayer(assetDir: string, width: number, height: number, pixels: Uint8Array) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 4096 || height > 4096) throw new Error("启动画面尺寸无效");
   if (pixels.byteLength !== width * height * 4) throw new Error("启动画布尺寸不匹配");
+  try {
+    return createStaticSplashPlayer(assetDir, width, height, pixels);
+  } catch (error) {
+    if (!(error instanceof Error) || !/ENOENT|startup logo/i.test(error.message)) throw error;
+  }
   const libraryPath = process.platform === "win32" && process.arch === "x64" ? "windowsX64/thorvg.dll"
     : process.platform === "darwin" && process.arch === "x64" ? "macX64/libthorvg.dylib"
     : process.platform === "darwin" && process.arch === "arm64" ? "macArm64/libthorvg.dylib" : undefined;

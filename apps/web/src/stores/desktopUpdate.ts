@@ -2,6 +2,7 @@ import axios from "axios";
 import { computed, ref, shallowRef, watch } from "vue";
 import type { updateSnapshot } from "@toonflow/server/desktop";
 import { settings } from "@/stores/settings";
+import { desktopInstaller, desktopPolicyInfo, forcedUpdate, refreshDesktopPolicy } from "@/stores/desktopPolicy";
 import { actualPlatform } from "@/lib/platform";
 
 export const desktopAutoUpdate = computed(() => settings.value.desktopAutoUpdate !== false);
@@ -13,10 +14,21 @@ export const desktopUpdateSnapshot = shallowRef<updateSnapshot | null>(null);
 export const desktopUpdateAction = ref<"read" | "check" | "download" | "apply" | null>(null);
 export const desktopUpdateChecking = computed(() => desktopUpdateAction.value === "check");
 export const desktopUpdateError = ref("");
+export const manualUpdateVisible = ref(false);
+export const officialInstaller = computed(() => {
+  const snapshot = desktopUpdateSnapshot.value;
+  const installer = desktopInstaller.value;
+  if (!installer || desktopUpdateSource.value !== "official" || snapshot?.isTestBuild || snapshot?.installFailure || snapshot?.updateReady) return;
+  if (snapshot?.updateAvailable && installer.version.localeCompare(snapshot.latestVersion, "en", { numeric: true }) <= 0) return;
+  const policy = desktopPolicyInfo.value;
+  if (policy?.delivery !== "installer" && policy?.latestVersion === installer.version && !/HTTP\s*404\b/i.test(snapshot?.error ?? "")) return;
+  return installer;
+});
 export const hasDesktopUpdate = computed(() => desktopUpdateSnapshot.value?.channel !== "dev"
-  && !!(desktopUpdateSnapshot.value?.updateAvailable || desktopUpdateSnapshot.value?.updateReady));
+  && !!(officialInstaller.value || desktopUpdateSnapshot.value?.updateAvailable || desktopUpdateSnapshot.value?.updateReady));
 
 watch(desktopUpdateKey, () => {
+  desktopInstaller.value = undefined;
   if (desktopUpdateSnapshot.value) desktopUpdateSnapshot.value = {
     ...desktopUpdateSnapshot.value, latestVersion: "", latestHash: "", error: "", updateAvailable: false, updateReady: false, updateProgress: undefined,
   };
@@ -97,25 +109,38 @@ export function registerDesktopAutoUpdate() {
   }
   for (const event of activityEvents) window.addEventListener(event, markActivity, { passive: true, capture: true });
   void startDesktopUpdate().catch(() => {});
+  const stopSourceWatch = watch(desktopUpdateKey, () => {
+    if (desktopUpdateSource.value === "official") void refreshDesktopPolicy();
+    if (desktopAutoUpdate.value) void startDesktopUpdate().catch(() => {});
+  });
   const interval = window.setInterval(() => {
     const snapshot = desktopUpdateSnapshot.value;
     // ACT: 只在最近十五分钟有真实操作时检查；空闲不取消已经开始的下载。
     if (!desktopAutoUpdate.value || document.hidden || Date.now() - lastActivityAt >= intervalMs || pendingUpdate
-      || snapshot?.channel === "dev" || snapshot?.updating || snapshot?.updateReady || snapshot?.installFailure) return;
+      || snapshot?.channel === "dev" || snapshot?.isTestBuild || snapshot?.updating || snapshot?.updateReady || snapshot?.installFailure) return;
     void startDesktopUpdate().catch(() => {});
   }, intervalMs);
   return () => {
+    stopSourceWatch();
     window.clearInterval(interval);
     for (const event of activityEvents) window.removeEventListener(event, markActivity, true);
   };
 }
 
+function matchesForcedUpdate(source: string, snapshot: updateSnapshot | null) {
+  const policy = desktopPolicyInfo.value;
+  return !policy?.forceUpdate || (source === "official" && policy.delivery !== "installer"
+    && snapshot?.latestVersion === policy.latestVersion && snapshot?.latestHash === policy.hash);
+}
+
 export async function startDesktopUpdate() {
   const source = desktopUpdateKey.value;
   let snapshot = await runDesktopUpdate("read");
-  if (!desktopAutoUpdate.value || desktopUpdateKey.value !== source || snapshot.channel === "dev"
+  if (forcedUpdate.value && (source !== "official" || desktopPolicyInfo.value?.delivery === "installer")) return snapshot;
+  if (!desktopAutoUpdate.value || desktopUpdateKey.value !== source || snapshot.channel === "dev" || snapshot.isTestBuild
     || snapshot.updating || snapshot.updateReady || snapshot.installFailure) return snapshot;
   snapshot = await runDesktopUpdate("check");
+  if (!matchesForcedUpdate(source, snapshot) || officialInstaller.value) return snapshot;
   if (!desktopAutoUpdate.value || desktopUpdateKey.value !== source || snapshot.channel === "dev" || snapshot.error
     || snapshot.updating || snapshot.installFailure || !snapshot.canUpdate || !snapshot.updateAvailable || snapshot.updateReady) return snapshot;
   // ACT: 关闭开关仅阻止尚未开始的自动步骤，已开始的下载继续完成；安装仍由用户确认。
@@ -140,6 +165,9 @@ export function runDesktopUpdate(nextAction: NonNullable<typeof desktopUpdateAct
       const snapshot = await readUpdate(source, controller.signal);
       return observeUpdate(snapshot, source, controller.signal);
     }
+    if ((nextAction === "apply" || nextAction === "download") && !matchesForcedUpdate(source, desktopUpdateSnapshot.value)) {
+      throw new Error("更新策略已变更，请使用当前指定的官方更新包。");
+    }
     let snapshot: updateSnapshot;
     if ((nextAction === "download" || nextAction === "apply") && desktopUpdateSnapshot.value)
       desktopUpdateSnapshot.value = { ...desktopUpdateSnapshot.value, updating: true, updateProgress: undefined };
@@ -163,6 +191,7 @@ export function runDesktopUpdate(nextAction: NonNullable<typeof desktopUpdateAct
         if (!desktopUpdateSnapshot.value?.updating || controller.signal.aborted) throw readError;
         return observeUpdate(desktopUpdateSnapshot.value, source, controller.signal);
       }
+      if (nextAction === "apply" && !snapshot.updating && !snapshot.installFailure) await refreshDesktopPolicy();
       if (!snapshot.updating && !snapshot.error && !snapshot.installFailure) throw error;
     }
     return observeUpdate(snapshot, source, controller.signal);

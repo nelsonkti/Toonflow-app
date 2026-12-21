@@ -2,6 +2,7 @@ import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, realpathSyn
 import { file, write } from "@toonflow/file/bun";
 import { join, resolve } from "node:path";
 import desktopConfig from "../../../electrobun.config";
+import { desktopBuildProfile } from "../buildProfile";
 import readMacPackageIdentity from "../src/update/macPackageIdentity";
 
 if (process.platform !== "darwin" || !["x64", "arm64"].includes(process.arch)) {
@@ -29,11 +30,11 @@ const projectDir = realpathSync(resolve(import.meta.dirname, "../../.."));
 const artifactDir = resolve(projectDir, desktopConfig.build.artifactFolder);
 const version = desktopConfig.app.version;
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error("macOS 版本号必须为 X.Y.Z。");
-const prefix = `stable-macos-${process.arch}`;
+const prefix = `${desktopBuildProfile.buildChannel}-macos-${process.arch}`;
 const manifestPath = join(artifactDir, `${prefix}-update.json`);
 const manifest = await file(manifestPath).json();
 if (manifest.version !== version || manifest.platform !== "macos" || manifest.arch !== process.arch
-  || manifest.identifier !== desktopConfig.app.identifier || manifest.channel !== "stable"
+  || manifest.identifier !== desktopConfig.app.identifier || manifest.channel !== desktopBuildProfile.buildChannel
   || typeof manifest.hash !== "string" || !/^[a-zA-Z0-9]{1,64}$/.test(manifest.hash)) {
   throw new Error("macOS 构建产物的版本、平台或应用标识不一致，请重新构建。");
 }

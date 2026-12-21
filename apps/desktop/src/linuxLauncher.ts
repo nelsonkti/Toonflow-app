@@ -19,7 +19,8 @@ async function start() {
   const configured = process.env.XDG_DATA_HOME;
   const appData = configured && isAbsolute(configured) && resolve(configured) !== "/"
     ? resolve(configured) : join(homedir(), ".local/share");
-  const directory = resolve(process.env.TOONFLOW_DATA_DIR ?? join(appData, "toonflow/data"));
+  const { identifier } = await file(resolve(import.meta.dirname, "../version.json")).json();
+  const directory = resolve(process.env.TOONFLOW_DATA_DIR ?? join(appData, identifier === "local.toonflow.desktop.test" ? "toonflow-test/data" : "toonflow/data"));
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const bin = await realpath(resolve(import.meta.dirname, "../../bin"));
 

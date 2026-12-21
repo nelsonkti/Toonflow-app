@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import { file } from "@toonflow/file/bun";
 import type { Request } from "express";
 import conf from "@/utils/conf";
-import type { DesktopRuntime, desktopUpdateAttempt, updateSnapshot } from "@/types/desktop";
+import type { DesktopRuntime, desktopPolicy, desktopPolicyResponse, desktopUpdateAttempt, updateSnapshot } from "@/types/desktop";
 import { msg, translateError, translateMessage } from "@/lib/i18n";
 import { messageError } from "@toonflow/i18n/errors";
 
@@ -63,7 +63,7 @@ function getInstallFailure(local: Awaited<ReturnType<DesktopRuntime["updater"]["
     currentVersion: local.version,
     currentHash: local.hash,
     message: translateMessage(message),
-    downloadUrl: "https://github.com/HBAI-Ltd/Toonflow-app/releases/latest",
+    downloadUrl: "https://img.ehytech.com/xiuying",
   };
 }
 
@@ -139,22 +139,47 @@ export async function readProviderFile(req: Request, token: string) {
   return { name: basename(selected.path), source: await providerFile.text(), lastModified: providerFile.lastModified };
 }
 
-export async function getDesktopPolicy(req: Request) {
-  const { version, channel } = await getDesktopRuntime(req).updater.getLocalInfo();
+async function getWebsiteInstaller(platform: string, arch: string, version: string, signal: AbortSignal) {
+  if (platform === "linux" || getUpdateBaseUrl() !== updateBaseUrls.official) return;
+  try {
+    const response = await fetch(`${nexApiServerOrigin}/api/xiuying/downloads`, { redirect: "error", signal, cache: "no-store" });
+    if (!response.ok) return;
+    const result = await response.json() as { success: boolean; data?: { platform: string; arch: string; available: boolean; version: string }[] };
+    if (result.success !== true || !Array.isArray(result.data)) return;
+    const item = result.data.find(entry => entry?.platform === platform && entry.arch === arch && entry.available === true);
+    if (typeof item?.version !== "string" || !/^\d+\.\d+\.\d+$/.test(item.version) || Bun.semver.order(item.version, version) <= 0) return;
+    const query = new URLSearchParams({ platform, arch });
+    return { version: item.version, url: `${nexApiServerOrigin}/api/xiuying/download/latest?${query}` };
+  } catch {
+    return;
+  }
+}
+
+export async function getDesktopPolicy(req: Request, includeWebsite = true): Promise<desktopPolicyResponse> {
+  const { identifier, version, channel } = await getDesktopRuntime(req).updater.getLocalInfo();
   const platform = process.platform === "win32" ? "win" : process.platform === "darwin" ? "macos" : "linux";
   const arch = process.arch;
-  const target = { version, platform, arch, channel };
+  const target: desktopPolicyResponse = { version, platform, arch, channel, isTestBuild: identifier === "local.toonflow.desktop.test" };
   if (channel !== "stable") return target;
   const query = new URLSearchParams({ platform, arch, version });
   try {
-    const response = await fetch(`${nexApiServerOrigin}/api/xiuying/version/check?${query}`, { redirect: "error", signal: AbortSignal.timeout(4500), cache: "no-store" });
+    const signal = AbortSignal.timeout(4500);
+    const response = await fetch(`${nexApiServerOrigin}/api/xiuying/version/check?${query}`, { redirect: "error", signal, cache: "no-store" });
     if (!response.ok) return target;
-    const result = await response.json() as { success: boolean; data?: { installerFile?: string } };
+    const result = await response.json() as {
+      success: boolean;
+      data?: desktopPolicy & { installerFile?: string };
+    };
     const data = result.data;
-    if (!result.success || !data) return target;
+    if (result.success !== true || !data || typeof data.forceUpdate !== "boolean" || typeof data.hasUpdate !== "boolean") return target;
+    if (target.isTestBuild) {
+      const { announcements, changelog } = data;
+      return { ...target, policy: { hasUpdate: false, forceUpdate: false, announcements, changelog } };
+    }
     const installer = data.installerFile;
     const downloadUrl = installer && /^[a-zA-Z0-9][a-zA-Z0-9._-]+\.(exe|pkg|deb)$/.test(installer) ? `${updateBaseUrls.official}/${installer}` : "";
-    return { ...target, policy: { ...data, downloadUrl } };
+    const websiteInstaller = includeWebsite && !data.forceUpdate ? await getWebsiteInstaller(platform, arch, version, signal) : undefined;
+    return { ...target, policy: { ...data, downloadUrl }, websiteInstaller };
   } catch {
     return target;
   }
@@ -167,14 +192,15 @@ export async function getDesktopUpdate(req: Request): Promise<updateSnapshot> {
   const { version, channel, hash } = local;
   const update = updater.updateInfo();
   const updateBaseUrl = getUpdateBaseUrl();
-  const validUpdate = state.checkedBaseUrl === updateBaseUrl;
+  const isTestBuild = local.identifier === "local.toonflow.desktop.test";
+  const validUpdate = !isTestBuild && state.checkedBaseUrl === updateBaseUrl;
   const applyError = state.applyingUpdate && state.updateHandoffComplete ? update?.error : undefined;
-  const installFailure = getInstallFailure(local, applyError);
+  const installFailure = isTestBuild ? undefined : getInstallFailure(local, applyError);
   if (applyError) state.applyingUpdate = false;
   // ACT: 安装失败跨重启保留，不被切换更新源或普通联网错误覆盖。
   const error = installFailure?.message || (state.lastBaseUrl === updateBaseUrl ? state.updateError || (validUpdate ? update?.error || "" : "") : "") || update?.installError || "";
   return {
-    version, channel, hash,
+    version, channel, hash, isTestBuild,
     latestVersion: validUpdate ? update?.version || "" : "",
     latestHash: validUpdate ? update?.hash || "" : "",
     error: translateError(error),
@@ -182,7 +208,7 @@ export async function getDesktopUpdate(req: Request): Promise<updateSnapshot> {
     updateAvailable: !installFailure && validUpdate && (update?.updateAvailable ?? false),
     updateReady: !installFailure && validUpdate && (update?.updateReady ?? false),
     updating: state.downloadingUpdate || state.applyingUpdate,
-    canUpdate: typeof updater.downloadUpdate === "function" && typeof updater.applyUpdate === "function",
+    canUpdate: !isTestBuild && typeof updater.downloadUpdate === "function" && typeof updater.applyUpdate === "function",
     usesSystemInstaller: updater.usesSystemInstaller,
     updateProgress: state.downloadingUpdate && validUpdate ? update?.updateProgress ?? state.updateProgress : undefined,
   };
@@ -199,6 +225,7 @@ export async function checkDesktopUpdate(req: Request): Promise<void> {
   state.checkedBaseUrl = undefined;
   state.lastBaseUrl = updateBaseUrl;
   try {
+    if ((await updater.getLocalInfo()).identifier === "local.toonflow.desktop.test") return;
     state.updateError = (await withUpdateSource(updater, updateBaseUrl, () => updater.checkForUpdate())).error || "";
     if (!state.updateError) {
       await assertUpdateVersion(updater, state);
@@ -276,16 +303,25 @@ export async function applyDesktopUpdate(req: Request): Promise<void> {
     await assertUpdateVersion(updater, state);
     const target = updater.updateInfo();
     if (!target?.version || !target.hash) throw new Error("更新包缺少目标版本或构建号，请重新下载。");
-    if (updateBaseUrl === updateBaseUrls.official) {
-      const { version, hash } = target;
+    const { version, hash } = target;
+    const official = updateBaseUrl === updateBaseUrls.official;
+    const latest = await getDesktopPolicy(req, false);
+    if (latest.isTestBuild) throw new Error("测试版不提供应用内更新。");
+    if (latest.channel === "stable" && !official && !latest.policy) throw new Error("暂时无法确认官方更新策略，请联网后重试。");
+    if (latest.policy?.forceUpdate && (!official || latest.policy.delivery === "installer"
+      || latest.policy.latestVersion !== version || latest.policy.hash !== hash)) {
       state.checkedBaseUrl = undefined;
+      throw new Error("更新策略已变更，请使用当前指定的官方更新包。");
+    }
+    state.checkedBaseUrl = undefined;
+    if (official) {
       const result = await withUpdateSource(updater, updateBaseUrl, () => updater.checkForUpdate());
       if (result.error) throw new Error(result.error);
-      const current = updater.updateInfo();
-      if (getUpdateBaseUrl() !== updateBaseUrl || !current?.updateReady || current.version !== version || current.hash !== hash)
-        throw new Error("更新已撤回或目标已变更，请重新检查更新。");
-      state.checkedBaseUrl = updateBaseUrl;
     }
+    const current = updater.updateInfo();
+    if (getUpdateBaseUrl() !== updateBaseUrl || !current?.updateReady || current.version !== version || current.hash !== hash)
+      throw new Error("更新已撤回或目标已变更，请重新检查更新。");
+    state.checkedBaseUrl = updateBaseUrl;
     if (updater.usesSystemInstaller) {
       // 用户可在系统安装器中取消或稍后安装，打开窗口就释放互斥，允许再次打开。
       await withUpdateSource(updater, updateBaseUrl, () => updater.applyUpdate!());

@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
+import { isSupportedDesktopIdentifier } from "./packageDownload";
 
 const execFileAsync = promisify(execFile);
 const hashPattern = /^[a-zA-Z0-9]{1,64}$/;
@@ -96,7 +97,7 @@ export default function createWindowsUpdater(resourcesDirectory: string, lifecyc
   async function getLocalInfo() {
     if (!localInfo) {
       const info = await file(join(resourcesDirectory, "version.json")).json();
-      if (!info || info.identifier !== "local.toonflow.desktop" || !["stable", "canary", "dev"].includes(info.channel)
+      if (!info || !isSupportedDesktopIdentifier(info.identifier) || !["stable", "canary", "dev"].includes(info.channel)
         || typeof info.version !== "string" || !versionPattern.test(info.version) || typeof info.hash !== "string" || !hashPattern.test(info.hash)
         || typeof info.baseUrl !== "string" || typeof info.name !== "string" || !/^[a-zA-Z0-9_-]+$/.test(info.name)) {
         throw new Error(t`桌面安装标识无效，请重新安装`);
@@ -159,7 +160,7 @@ export default function createWindowsUpdater(resourcesDirectory: string, lifecyc
     try {
       const info = await getLocalInfo();
       state.error = "";
-      if (info.channel === "dev") return state;
+      if (info.channel === "dev" || info.identifier === "local.toonflow.desktop.test") return state;
       const response = await fetch(artifactUrl(`${info.channel}-win-${process.arch}-update.json`), { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
       if (!response.ok) throw new Error(t`检查更新失败：HTTP ${response.status}`);
       const chunks: Uint8Array[] = [];

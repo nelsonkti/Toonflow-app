@@ -29,9 +29,9 @@ esac
 [ "$(id -u)" -eq 0 ] || fail '请通过软件包管理器以管理员身份安装。'
 [ "$(dpkg --print-architecture)" = "$packageArchitecture" ] || fail '必要运行时与系统架构不一致。'
 
-targetDirectory=/opt/toonflow/bin
+targetDirectory=/opt/$packageName/bin
 targetPath=$targetDirectory/bun
-cacheDirectory=/var/cache/toonflow
+cacheDirectory=/var/cache/$packageName
 archivePath=$cacheDirectory/bun-$runtimeVersion-linux-$runtimeArch.zip
 downloadPath=
 runtimeTemporary=
@@ -44,7 +44,7 @@ trap cleanup 0
 trap 'exit 1' HUP INT TERM
 
 if [ "$prepareOnly" -eq 0 ]; then
-  [ ! -L /opt/toonflow ] && [ ! -L "$targetDirectory" ] && [ -d "$targetDirectory" ] || fail '应用运行时目录无效。'
+  [ ! -L "/opt/$packageName" ] && [ ! -L "$targetDirectory" ] && [ -d "$targetDirectory" ] || fail '应用运行时目录无效。'
   [ ! -d "$targetPath" ] || fail 'Bun 目标路径被目录占用。'
   if verifyFile "$targetPath" "$executableSize" "$executableSha256"; then
     chmod 755 "$targetPath"

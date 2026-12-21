@@ -25,6 +25,7 @@
           <el-button v-if="isMobile" tag="a" size="small" type="primary" plain :href="repositoryUrl" target="_blank" rel="noopener noreferrer">
             前往秀影更新页
           </el-button>
+          <span v-else-if="snapshot?.isTestBuild">测试版不提供应用内更新。</span>
           <template v-else>
             <el-select :modelValue="updateSource" aria-label="更新源" size="small" :disabled="working || sourceSaving" @change="saveUpdateSource">
               <template #prefix>
@@ -43,7 +44,7 @@
           </template>
         </div>
       </div>
-      <div v-if="isLocalDesktop" class="autoUpdateSetting">
+      <div v-if="isLocalDesktop && !snapshot?.isTestBuild" class="autoUpdateSetting">
         <span>自动更新</span>
         <el-switch :modelValue="desktopAutoUpdate" size="small" :loading="autoUpdateSaving" :disabled="!actualPlatform.isLocalDesktop" aria-label="自动更新" @change="(value) => saveAutoUpdate(value === true)" />
       </div>
@@ -91,10 +92,10 @@
     <el-dialog v-model="resultVisible" title="版本更新" width="min(480px, 92vw)" alignCenter appendToBody>
       <div class="updateResult" aria-live="polite" :aria-busy="working">
         <div class="resultHeader">
-          <span class="resultIcon" :class="{ warning: !!updateError, success: !working && !updateError && !snapshot?.updateAvailable }">
+          <span class="resultIcon" :class="{ warning: !!resultError, success: !working && !resultError && !hasDesktopUpdate }">
             <icon-refresh v-if="working" class="loadingIcon" :size="22" aria-hidden="true" />
-            <icon-alert-circle v-else-if="updateError" :size="22" aria-hidden="true" />
-            <icon-arrow-up-circle v-else-if="snapshot?.updateAvailable" :size="22" aria-hidden="true" />
+            <icon-alert-circle v-else-if="resultError" :size="22" aria-hidden="true" />
+            <icon-arrow-up-circle v-else-if="hasDesktopUpdate" :size="22" aria-hidden="true" />
             <icon-circle-check v-else :size="22" aria-hidden="true" />
           </span>
           <div class="resultCopy">
@@ -116,7 +117,7 @@
             :percentage="updatePercentage"
             :status="!updateInProgress && snapshot?.updateReady ? 'success' : undefined" />
         </div>
-        <div v-if="!checking && !updateError && snapshot?.updateAvailable" class="releaseInfo">
+        <div v-if="!checking && !resultError && hasDesktopUpdate" class="releaseInfo">
           <div class="versionComparison">
             <div class="versionItem">
               <span>当前版本</span>
@@ -125,11 +126,11 @@
             <icon-arrow-right class="versionArrow" :size="18" aria-hidden="true" />
             <div class="versionItem latestVersion">
               <span>最新版本</span>
-              <strong>v{{ snapshot.latestVersion }}</strong>
+              <strong>v{{ officialInstaller?.version || snapshot?.latestVersion }}</strong>
             </div>
           </div>
           <p v-if="isPatchUpdate" class="patchNotice">这是同版本的小补丁更新，版本号保持不变。</p>
-          <div v-if="snapshot.channel || snapshot.latestHash" class="releaseMeta">
+          <div v-if="snapshot && !officialInstaller && (snapshot.channel || snapshot.latestHash)" class="releaseMeta">
             <el-tag v-if="snapshot.channel" type="info" size="small" round>{{ snapshot.channel }}</el-tag>
             <code v-if="snapshot.latestHash" :title="snapshot.latestHash">{{ snapshot.latestHash }}</code>
           </div>
@@ -137,11 +138,12 @@
       </div>
       <template #footer>
         <el-button size="small" @click="resultVisible = false">关闭</el-button>
-        <el-button v-if="updateError && !snapshot?.installFailure && !updateInProgress" tag="a" size="small" :href="repositoryUrl" target="_blank" rel="noopener noreferrer">前往下载页</el-button>
+        <el-button v-if="officialInstaller && !updateInProgress" tag="a" type="primary" size="small" :href="officialInstaller.url" target="_blank" rel="noopener noreferrer">下载安装包</el-button>
+        <el-button v-else-if="resultError && !snapshot?.installFailure && !updateInProgress" tag="a" size="small" :href="repositoryUrl" target="_blank" rel="noopener noreferrer">前往下载页</el-button>
         <el-button v-if="snapshot?.installFailure" tag="a" type="primary" size="small" :href="snapshot.installFailure.downloadUrl" target="_blank" rel="noopener noreferrer">前往下载页</el-button>
         <el-button v-else-if="snapshot?.updating && !working" size="small" type="primary" @click="runUpdate('read')">重新读取状态</el-button>
         <el-button
-          v-else-if="snapshot?.canUpdate && snapshot.updateAvailable"
+          v-else-if="!officialInstaller && snapshot?.canUpdate && snapshot.updateAvailable"
           size="small"
           :type="snapshot.updateReady ? 'danger' : 'primary'"
           :loading="working"
@@ -160,7 +162,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { publicWeb } from "@/stores/multiTenant";
 import axios from "axios";
 import { ElMessage } from "element-plus";
-import { policySection } from "@/stores/desktopPolicy";
+import { policySection, refreshDesktopPolicy } from "@/stores/desktopPolicy";
 import { actualPlatform, isMobile, isLocalDesktop, isRemoteConnection } from "@/lib/platform";
 import officialAccountQr from "@toonflow/assets/wechatOfficialAccount.jpg";
 import {
@@ -186,39 +188,46 @@ import {
   desktopUpdateAction as action,
   desktopUpdateChecking,
   hasDesktopUpdate,
+  manualUpdateVisible as resultVisible,
+  officialInstaller,
   runDesktopUpdate,
   startDesktopUpdate,
 } from "@/stores/desktopUpdate";
 
-const repositoryUrl = "https://nexapi.ehytech.com";
+const repositoryUrl = "https://img.ehytech.com/xiuying";
 const clientBuild = ref<{ version: string; channel: string }>();
 const currentVersion = computed(() => actualPlatform.isDesktop && actualPlatform.isRemoteConnection
   ? clientBuild.value?.version || "" : snapshot.value?.version || import.meta.env.appVersion);
-const isPatchUpdate = computed(() => !!snapshot.value?.updateAvailable && snapshot.value.latestVersion === snapshot.value.version);
+const isPatchUpdate = computed(() => !officialInstaller.value && !!snapshot.value?.updateAvailable && snapshot.value.latestVersion === snapshot.value.version);
 const sourceSaving = ref(false);
 const autoUpdateSaving = ref(false);
-const checking = computed(() => desktopUpdateChecking.value);
-const working = computed(() => !!action.value);
+const refreshing = ref(false);
+const checking = computed(() => desktopUpdateChecking.value || refreshing.value);
+const working = computed(() => !!action.value || refreshing.value);
 const updateInProgress = computed(() => working.value || !!snapshot.value?.updating);
 const updateProgress = computed(() => snapshot.value?.updateProgress);
 const updatePercentage = computed(() => !updateInProgress.value && snapshot.value?.updateReady ? 100
   : updateProgress.value?.total ? Math.min(100, Math.floor(updateProgress.value.received / updateProgress.value.total * 100)) : 0);
-const resultVisible = ref(false);
+const resultError = computed(() => {
+  if (updateSource.value !== "official" || !/HTTP\s*404\b/i.test(updateError.value)) return updateError.value;
+  if (officialInstaller.value || checking.value) return "";
+  return translate("官方源未找到当前平台的更新清单（HTTP 404），请稍后重试或前往官网下载。");
+});
 const controller = new AbortController();
 const resultTitle = computed(() => {
   if (snapshot.value?.installFailure) return translate("上次更新未成功");
-  if (updateError.value) return translate("更新未完成");
+  if (resultError.value) return translate("更新未完成");
   if (checking.value) return translate("正在检查更新");
   if (action.value === "read") return translate("正在读取更新状态");
   if (action.value === "apply") return snapshot.value?.usesSystemInstaller ? translate("正在准备更新") : translate("正在重启并更新");
   if (working.value) return translate("正在准备更新");
   if (snapshot.value?.updateReady) return translate("更新已准备完成");
   if (isPatchUpdate.value) return translate("发现小补丁更新");
-  return snapshot.value?.updateAvailable ? translate("发现新版本") : translate("暂无更新");
+  return hasDesktopUpdate.value ? translate("发现新版本") : translate("暂无更新");
 });
 const resultMessage = computed(() => {
   if (snapshot.value?.installFailure) return snapshot.value.installFailure.message;
-  if (updateError.value) return updateError.value;
+  if (resultError.value) return resultError.value;
   if (checking.value) return translate("正在获取最新版本信息…");
   if (action.value === "read") return translate("正在确认客户端的更新状态，请稍候…");
   if (snapshot.value?.usesSystemInstaller && (action.value === "apply" || snapshot.value.updateReady)) {
@@ -227,6 +236,7 @@ const resultMessage = computed(() => {
   if (action.value === "apply") return translate("客户端即将关闭，更新完成后会自动重新打开。");
   if (working.value) return translate("正在下载并校验更新包，可以关闭此弹窗继续使用。");
   if (snapshot.value?.updateReady) return translate("点击“重启并更新”安装新版本，请先完成正在进行的任务。");
+  if (officialInstaller.value) return translate("此版本仅提供官网安装包。请手动下载，保存项目并退出秀影后再安装。");
   if (!snapshot.value?.updateAvailable) return t`当前已是最新版本 v${currentVersion.value}`;
   if (snapshot.value.usesSystemInstaller) return translate("下载完成后，可通过系统安装器更新。");
   return snapshot.value.canUpdate ? translate("有新的版本可用，下载完成后可重启更新。") : translate("当前客户端不支持应用内更新，请下载安装包。");
@@ -245,7 +255,10 @@ onMounted(async () => {
     // ACT: 本机版本读取失败不阻塞关于页；远程页面的构建版本不冒充客户端版本。
   }
 });
-onBeforeUnmount(() => controller.abort());
+onBeforeUnmount(() => {
+  resultVisible.value = false;
+  controller.abort();
+});
 
 function openUpdate() {
   resultVisible.value = true;
@@ -292,13 +305,16 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
   if (working.value || sourceSaving.value) return;
   updateError.value = "";
   try {
-    const result = await runDesktopUpdate(nextAction);
+    refreshing.value = nextAction === "check" && updateSource.value === "official";
+    const [result] = await Promise.all([runDesktopUpdate(nextAction), refreshing.value && refreshDesktopPolicy()]);
     if (nextAction === "apply" && result.usesSystemInstaller && !result.error) {
       ElMessage.success(translate("已打开系统安装器"));
     }
     if (snapshot.value?.channel === "dev") updateError.value = "开发版本不提供更新检查，请使用正式桌面客户端。";
   } catch {
     // 错误与交接状态由全局 Store 保留，关闭面板不取消更新观察。
+  } finally {
+    refreshing.value = false;
   }
 }
 </script>
