@@ -318,9 +318,10 @@ installApp:
   IfErrors installFailed
   CreateShortCut "$DESKTOP\${appName}.lnk" "$INSTDIR\app\Resources\app\startupLauncher.exe" "" "$INSTDIR\app\Resources\app.ico"
   CreateShortCut "$SMPROGRAMS\${appName}.lnk" "$INSTDIR\app\Resources\app\startupLauncher.exe" "" "$INSTDIR\app\Resources\app.ico"
+  CreateShortCut "$SMSTARTUP\${appName}.lnk" "$INSTDIR\app\Resources\app\startupLauncher.exe" "" "$INSTDIR\app\Resources\app.ico"
   IfErrors 0 installDone
   ; ACT: 快捷方式不影响程序使用，失败时保留成功安装结果并告知手动启动路径。
-  MessageBox MB_OK|MB_ICONEXCLAMATION "${appName} 已安装，但未能创建全部快捷方式（桌面、开始菜单）。可以从以下位置启动：$\r$\n$INSTDIR\app\Resources\app\startupLauncher.exe" /SD IDOK
+  MessageBox MB_OK|MB_ICONEXCLAMATION "${appName} 已安装，但未能创建全部快捷方式（桌面、开始菜单、开机自启）。可以从以下位置启动：$\r$\n$INSTDIR\app\Resources\app\startupLauncher.exe" /SD IDOK
   Goto installDone
 
 installFailed:
@@ -375,6 +376,7 @@ Section "Uninstall"
   ${If} $0 == $INSTDIR
     Delete "$DESKTOP\${appName}.lnk"
     Delete "$SMPROGRAMS\${appName}.lnk"
+    Delete "$SMSTARTUP\${appName}.lnk"
     IfErrors uninstallFailed
   ${EndIf}
   ClearErrors

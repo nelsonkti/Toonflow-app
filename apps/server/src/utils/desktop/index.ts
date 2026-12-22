@@ -5,9 +5,9 @@ import conf from "@/utils/conf";
 import type { DesktopRuntime, desktopPolicy, desktopPolicyResponse, desktopUpdateAttempt, updateSnapshot } from "@/types/desktop";
 import { msg, translateError, translateMessage } from "@/lib/i18n";
 import { messageError } from "@toonflow/i18n/errors";
+import { desktopPlatform, getNexApiHeaders, nexApiBrowserUrl, nexApiServerOrigin } from "@/lib/nexApi";
+import { getActiveMediaTaskCount } from "@/utils/media/tasks";
 
-const nexApiServerOrigin = (process.env.NEX_API_SERVER_ORIGIN?.trim()
-  || (process.env.NODE_ENV === "dev" ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com")).replace(/\/+$/, "");
 const updateBaseUrls = {
   official: `${nexApiServerOrigin}/api/xiuying/desktop`,
   github: "https://github.com/HBAI-Ltd/Toonflow-app/releases/latest/download",
@@ -142,14 +142,19 @@ export async function readProviderFile(req: Request, token: string) {
 async function getWebsiteInstaller(platform: string, arch: string, version: string, signal: AbortSignal) {
   if (platform === "linux" || getUpdateBaseUrl() !== updateBaseUrls.official) return;
   try {
-    const response = await fetch(`${nexApiServerOrigin}/api/xiuying/downloads`, { redirect: "error", signal, cache: "no-store" });
+    const response = await fetch(`${nexApiServerOrigin}/api/xiuying/downloads`, { headers: getNexApiHeaders(), redirect: "error", signal, cache: "no-store" });
     if (!response.ok) return;
-    const result = await response.json() as { success: boolean; data?: { platform: string; arch: string; available: boolean; version: string }[] };
+    const result = await response.json() as { success: boolean; data?: { platform: string; arch: string; available: boolean; version: string;
+      recommended?: boolean; publishAt?: number; fileSize?: number; description?: string }[] };
     if (result.success !== true || !Array.isArray(result.data)) return;
     const item = result.data.find(entry => entry?.platform === platform && entry.arch === arch && entry.available === true);
     if (typeof item?.version !== "string" || !/^\d+\.\d+\.\d+$/.test(item.version) || Bun.semver.order(item.version, version) <= 0) return;
     const query = new URLSearchParams({ platform, arch });
-    return { version: item.version, url: `${nexApiServerOrigin}/api/xiuying/download/latest?${query}` };
+    return {
+      version: item.version, url: nexApiBrowserUrl(`${nexApiServerOrigin}/api/xiuying/download/latest?${query}`),
+      recommended: item.recommended === true, publishAt: item.publishAt, fileSize: item.fileSize,
+      description: typeof item.description === "string" ? item.description : undefined,
+    };
   } catch {
     return;
   }
@@ -157,14 +162,14 @@ async function getWebsiteInstaller(platform: string, arch: string, version: stri
 
 export async function getDesktopPolicy(req: Request, includeWebsite = true): Promise<desktopPolicyResponse> {
   const { identifier, version, channel } = await getDesktopRuntime(req).updater.getLocalInfo();
-  const platform = process.platform === "win32" ? "win" : process.platform === "darwin" ? "macos" : "linux";
+  const platform = desktopPlatform;
   const arch = process.arch;
   const target: desktopPolicyResponse = { version, platform, arch, channel, isTestBuild: identifier === "local.toonflow.desktop.test" };
   if (channel !== "stable") return target;
   const query = new URLSearchParams({ platform, arch, version });
   try {
     const signal = AbortSignal.timeout(4500);
-    const response = await fetch(`${nexApiServerOrigin}/api/xiuying/version/check?${query}`, { redirect: "error", signal, cache: "no-store" });
+    const response = await fetch(`${nexApiServerOrigin}/api/xiuying/version/check?${query}`, { headers: getNexApiHeaders(), redirect: "error", signal, cache: "no-store" });
     if (!response.ok) return target;
     const result = await response.json() as {
       success: boolean;
@@ -177,7 +182,7 @@ export async function getDesktopPolicy(req: Request, includeWebsite = true): Pro
       return { ...target, policy: { hasUpdate: false, forceUpdate: false, announcements, changelog } };
     }
     const installer = data.installerFile;
-    const downloadUrl = installer && /^[a-zA-Z0-9][a-zA-Z0-9._-]+\.(exe|pkg|deb)$/.test(installer) ? `${updateBaseUrls.official}/${installer}` : "";
+    const downloadUrl = installer && /^[a-zA-Z0-9][a-zA-Z0-9._-]+\.(exe|pkg|deb)$/.test(installer) ? nexApiBrowserUrl(`${updateBaseUrls.official}/${installer}`) : "";
     const websiteInstaller = includeWebsite && !data.forceUpdate ? await getWebsiteInstaller(platform, arch, version, signal) : undefined;
     return { ...target, policy: { ...data, downloadUrl }, websiteInstaller };
   } catch {
@@ -200,7 +205,7 @@ export async function getDesktopUpdate(req: Request): Promise<updateSnapshot> {
   // ACT: 安装失败跨重启保留，不被切换更新源或普通联网错误覆盖。
   const error = installFailure?.message || (state.lastBaseUrl === updateBaseUrl ? state.updateError || (validUpdate ? update?.error || "" : "") : "") || update?.installError || "";
   return {
-    version, channel, hash, isTestBuild,
+    version, channel, hash, isTestBuild, activeMediaTasks: getActiveMediaTaskCount(),
     latestVersion: validUpdate ? update?.version || "" : "",
     latestHash: validUpdate ? update?.hash || "" : "",
     error: translateError(error),

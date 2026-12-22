@@ -70,6 +70,10 @@
           </div>
           <el-skeleton v-if="loading && !loadedAt[shop.name]" :rows="3" animated />
           <template v-if="loadedAt[shop.name]">
+            <div v-if="pendingOrder && canResume(pendingOrder)" class="pendingOrder">
+              <strong>{{ pendingOrder.planTitle }} · 待支付</strong>
+              <el-button type="primary" plain @click="openPayment(pendingOrder)">继续支付</el-button>
+            </div>
             <div v-if="subscription" class="subscriptionSummary">
               <div v-if="shop.name === 'wallet'"><span>当前套餐</span><strong>{{ catalogs.wallet.find(plan => plan.id === subscription?.planId)?.title || "月付套餐" }}</strong></div>
               <div><span>{{ shop.name === "addon" ? "加量包剩余创作点" : "月付剩余创作点" }}</span><strong>{{ formatCreativePoints(shop.name === "addon" ? addonQuota : remainingQuota) }}</strong></div>
@@ -84,7 +88,7 @@
                 <div v-if="plan.originalPriceCents > plan.priceCents" class="planOriginal">原价 {{ plan.currency === "CNY" ? "¥" : plan.currency }}{{ (plan.originalPriceCents / 100).toFixed(2) }}</div>
                 <div class="planQuota">{{ formatCreativePoints(plan.quotaTotal) }} <span>{{ shop.name === "addon" ? "加量创作点" : "月度创作点" }}</span></div>
                 <ul><li v-for="point in plan.sellingPoints" :key="point">{{ point }}</li><li v-if="plan.subtitle || !plan.sellingPoints.length">{{ plan.validity }}</li></ul>
-                <el-button class="planButton" type="primary" :loading="processingPlan === plan.id" :disabled="loading || Boolean(processingPlan) || !plan.paymentProviders.length || !canPurchase(plan) || Boolean(pendingPayment)" @click="purchase(plan)">{{ !canPurchase(plan) ? (shop.name === "addon" ? "开通月付后可购" : "月付已生效") : !plan.paymentProviders.length ? "暂无支付方式" : pendingPayment ? "已有待支付订单" : `购买${shop.label}` }}</el-button>
+                <el-button class="planButton" type="primary" :loading="processingPlan === plan.id" :disabled="loading || Boolean(processingPlan) || !plan.paymentProviders.length || !canPurchase(plan) || hasPendingPayment" @click="purchase(plan)">{{ !canPurchase(plan) ? (shop.name === "addon" ? "开通月付后可购" : "月付已生效") : !plan.paymentProviders.length ? "暂无支付方式" : hasPendingPayment ? "已有待支付订单" : `购买${shop.label}` }}</el-button>
               </article>
             </div>
             <el-empty v-else :description="`暂无可购买的${shop.label}`" :imageSize="70" />
@@ -102,7 +106,7 @@
               <article v-for="order in orders" :key="order.tradeNo">
                 <div class="orderHeading"><strong>{{ order.planTitle }}</strong><b>{{ order.currency === 'CNY' ? '¥' : order.currency }}{{ order.money.toFixed(2) }}</b></div>
                 <el-tag :type="orderTagType(order.status)" size="small">{{ orderStatusLabel(order.status) }}</el-tag>
-                <orderActions v-if="order.status === 'pending'" :canResume="order.tradeNo === pendingPayment?.tradeNo" :busy="loading || !!cancellingOrder" @resume="openPayment" @query="refreshOrders(order.tradeNo)" @cancel="cancelPendingOrder(order.tradeNo)" />
+                <orderActions v-if="order.status === 'pending'" :canResume="canResume(order)" :busy="loading || !!cancellingOrder" @resume="openPayment(order)" @query="refreshOrders(order.tradeNo)" @cancel="cancelPendingOrder(order.tradeNo)" />
                 <details><summary>订单详情</summary><div>订单号：{{ order.tradeNo }}</div><div>下单时间：{{ formatDateTime(order.createTime) }}</div></details>
               </article>
             </div>
@@ -112,7 +116,7 @@
               <el-table-column label="金额" width="100"><template #default="{ row }">{{ row.currency === "CNY" ? "¥" : row.currency }}{{ row.money.toFixed(2) }}</template></el-table-column>
               <el-table-column label="状态" width="90"><template #default="{ row }"><el-tag :type="orderTagType(row.status)" size="small">{{ orderStatusLabel(row.status) }}</el-tag></template></el-table-column>
               <el-table-column label="下单时间" minWidth="145"><template #default="{ row }">{{ formatDateTime(row.createTime) }}</template></el-table-column>
-              <el-table-column label="操作" minWidth="170"><template #default="{ row }"><orderActions v-if="row.status === 'pending'" :canResume="row.tradeNo === pendingPayment?.tradeNo" :busy="loading || !!cancellingOrder" @resume="openPayment" @query="refreshOrders(row.tradeNo)" @cancel="cancelPendingOrder(row.tradeNo)" /><span v-else>—</span></template></el-table-column>
+              <el-table-column label="操作" minWidth="170"><template #default="{ row }"><orderActions v-if="row.status === 'pending'" :canResume="canResume(row)" :busy="loading || !!cancellingOrder" @resume="openPayment(row)" @query="refreshOrders(row.tradeNo)" @cancel="cancelPendingOrder(row.tradeNo)" /><span v-else>—</span></template></el-table-column>
             </el-table>
             <el-empty v-else description="暂无订单记录" :imageSize="58" />
             <el-pagination v-if="orderTotal > orderPageSize" :currentPage="orderPage" :disabled="loading" class="usagePagination" layout="prev, pager, next" :pageSize="orderPageSize" :total="orderTotal" @update:currentPage="refresh" />
@@ -141,27 +145,27 @@
         </section>
       </el-tab-pane>
     </el-tabs>
-    <el-dialog v-model="paymentQrVisible" title="完成支付" width="min(380px, calc(100vw - 32px))" alignCenter appendToBody destroyOnClose>
-      <div class="paymentQrDialog">
-        <p>支付页面已打开，请在支付页面扫码完成支付。返回秀影后，系统会以 new-api 服务端订单状态为准同步套餐权益。</p>
-        <el-button v-if="pendingPayment?.paymentUrl" type="primary" @click="openPayment">重新打开支付页面</el-button>
-        <el-button type="primary" :loading="loading" @click="refreshOrders()">我已完成支付，刷新状态</el-button>
-      </div>
-    </el-dialog>
+    <paymentCashier v-if="cashierOrder && session" :key="cashierOrder.tradeNo" :session="session" :order="cashierOrder"
+      :points="formatCreativePoints(cashierOrder.quotaTotal)" :grant="grantState" :checking="checkingOrder" :queryError="queryError"
+      :legacyPayment="cashierOrder.tradeNo === legacyPayment?.tradeNo ? legacyPayment : undefined"
+      @close="closeCashier" @orders="viewOrders" @continueCreation="continueCreation" @query="refreshOrders()" />
 
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { useRouter } from "vue-router";
+import { ElMessageBox } from "element-plus";
 import { IconRefresh, IconQrcode } from "@tabler/icons-vue";
 import { catalogError, catalogLoading, catalogReady, creativeModels, modelPriceLabel, refreshCreativeCatalog } from "@/stores/sottoCatalog";
 import orderActions from "./orderActions.vue";
-import { cancelSottoOrder, createSottoOrder, getSottoAccount, getSottoOrder, getSottoPlans, getSottoBillingSummary, getSottoSession, getSottoUsage, getSottoUsageSummary, listSottoOrders, logoutSottoSession, pollSottoQrLogin, saveSottoSession, startSottoQrLogin, submitSottoPaymentForm, sottoQuotaPerCreativePoint, sottoSessionEvent, orderPageSize, usagePageSize, type AccountSection, type SottoPlan, type SottoProduct, type SottoOrder, type SottoSession, type SottoSubscription, type SottoUsageItem, type SottoUsageSummary } from "@/lib/sottoBilling";
+import paymentCashier from "./paymentCashier.vue";
+import { cancelSottoOrder, createSottoOrder, getSottoAccount, getSottoOrder, getSottoPlans, getSottoBillingSummary, getSottoSession, getSottoUsage, getSottoUsageSummary, listSottoOrders, logoutSottoSession, pollSottoQrLogin, saveSottoSession, startSottoQrLogin, sottoQuotaPerCreativePoint, sottoSessionEvent, orderPageSize, usagePageSize, type AccountSection, type SottoPlan, type SottoPayment, type SottoOrder, type SottoSession, type SottoSubscription, type SottoUsageItem, type SottoUsageSummary } from "@/lib/sottoBilling";
 
 const shops = [{ name: "wallet", label: "月付套餐" }, { name: "addon", label: "加量包" }] as const;
 const props = defineProps<{ section?: AccountSection }>();
+const router = useRouter();
 const emit = defineEmits<{ loggedIn: []; selectSection: [section: AccountSection] }>();
 const localSection = ref<AccountSection>("overview");
 const activeSection = computed(() => props.section ?? localSection.value);
@@ -183,9 +187,13 @@ const qrCodeUrl = ref("");
 const qrLoading = ref(false);
 const qrStatus = ref("waiting");
 const processingPlan = ref<number | null>(null);
-const pendingOrder = ref<{ tradeNo: string; product: SottoProduct } | null>(null);
-const pendingPayment = ref<Awaited<ReturnType<typeof createSottoOrder>> | null>(null);
-const paymentQrVisible = ref(false);
+const pendingOrder = ref<SottoOrder | null>(null);
+const cashierOrder = ref<SottoOrder | null>(null);
+const legacyPayment = ref<SottoPayment>();
+const hasPendingPayment = computed(() => !!pendingOrder.value && canResume(pendingOrder.value));
+const grantState = ref<"syncing" | "confirmed" | "unavailable">("syncing");
+const checkingOrder = ref(false);
+const queryError = ref("");
 const paymentFeedback = ref<{ type: "success" | "warning" | "error"; title: string; message: string } | null>(null);
 const usageSummary = ref<SottoUsageSummary | null>(null);
 const usageItems = ref<SottoUsageItem[]>([]);
@@ -335,13 +343,14 @@ async function refresh(page?: number) {
       pendingOrder.value ??= result.items.find(order => order.status === "pending") ?? null;
       scheduleOrderPoll();
     } else {
-      const [available, summary] = await Promise.all([
-        getSottoPlans(current, section === "addon" ? "addon" : "monthly", signal), getSottoBillingSummary(current, signal),
+      const [available, summary, recentOrders] = await Promise.all([
+        getSottoPlans(current, section === "addon" ? "addon" : "monthly", signal), getSottoBillingSummary(current, signal), listSottoOrders(current, 1, signal),
       ]);
       if (signal.aborted) return;
       catalogs.value[section] = available;
       subscription.value = summary.subscription;
       addonQuota.value = summary.addonQuota;
+      pendingOrder.value = recentOrders.items.find(order => order.status === "pending") ?? null;
     }
     loadedAt.value[section] = Date.now();
   } catch (error) {
@@ -357,17 +366,35 @@ function stopOrderPolling() {
 }
 function scheduleOrderPoll() {
   stopOrderPolling();
-  if (disposed || document.hidden || activeSection.value !== "orders" || !pendingOrder.value) return;
+  if (disposed || document.hidden || !pendingOrder.value || (!cashierOrder.value && activeSection.value !== "orders")) return;
   orderTimer = window.setTimeout(() => void refreshOrders(), 4000);
+}
+async function syncBenefits(order: SottoOrder) {
+  const current = session.value;
+  if (!current) return;
+  const { signal } = sectionController;
+  grantState.value = "syncing";
+  const [summary, account] = await Promise.allSettled([getSottoBillingSummary(current, signal), getSottoAccount(current, signal)]);
+  if (signal.aborted || session.value !== current) return;
+  if (account.status === "fulfilled") current.account = account.value;
+  if (summary.status === "fulfilled") {
+    subscription.value = summary.value.subscription;
+    addonQuota.value = summary.value.addonQuota;
+    const granted = order.product === "addon" ? summary.value.addonOrderIds.includes(order.id) : summary.value.subscriptionOrderId === order.id;
+    if (cashierOrder.value?.tradeNo === order.tradeNo) grantState.value = granted ? "confirmed" : "unavailable";
+  } else if (cashierOrder.value?.tradeNo === order.tradeNo) {
+    grantState.value = "unavailable";
+  }
 }
 function finishOrder(order: SottoOrder) {
   if (order.tradeNo === pendingOrder.value?.tradeNo) pendingOrder.value = null;
-  if (order.tradeNo === pendingPayment.value?.tradeNo) {
-    pendingPayment.value = null;
-    paymentQrVisible.value = false;
-  }
+  if (order.tradeNo === legacyPayment.value?.tradeNo) legacyPayment.value = undefined;
+  if (order.tradeNo === cashierOrder.value?.tradeNo) cashierOrder.value = { ...cashierOrder.value, status: order.status };
   if (order.status === "success") {
-    loadedAt.value.overview = loadedAt.value.wallet = loadedAt.value.addon = 0;
+    for (const section of ["overview", "wallet", "addon"] as const) {
+      if (section !== activeSection.value) loadedAt.value[section] = 0;
+    }
+    void syncBenefits(order);
     paymentFeedback.value = { type: "success", title: "支付已确认", message: order.product === "addon" ? "可在加量包页查看剩余创作点。" : "可在月付套餐页查看订阅权益。" };
     void refreshCreativeCatalog();
   } else {
@@ -377,14 +404,15 @@ function finishOrder(order: SottoOrder) {
 async function refreshOrders(tradeNo?: string) {
   const current = session.value;
   const pending = tradeNo ? orders.value.find(order => order.tradeNo === tradeNo) : pendingOrder.value;
-  if (!current || activeSection.value !== "orders") return;
+  if (!current || (!cashierOrder.value && activeSection.value !== "orders")) return;
   if (!pending) { await refresh(); return; }
-  if (loading.value || cancellingOrder.value) { scheduleOrderPoll(); return; }
+  if (loading.value || checkingOrder.value || cancellingOrder.value) { scheduleOrderPoll(); return; }
   const { signal } = sectionController;
-  loading.value = true;
+  checkingOrder.value = true;
   try {
     const latest = await getSottoOrder(current, pending.product, pending.tradeNo, signal);
     if (signal.aborted || (!tradeNo && pendingOrder.value?.tradeNo !== pending.tradeNo)) return;
+    queryError.value = "";
     errorMessage.value = "";
     if (latest.status === "pending") {
       if (tradeNo) paymentFeedback.value = { type: "warning", title: "订单仍待支付", message: `订单 ${pending.tradeNo} 尚未收到支付确认，请勿重复付款。` };
@@ -392,11 +420,13 @@ async function refreshOrders(tradeNo?: string) {
     }
     orders.value = orders.value.map(order => order.tradeNo === latest.tradeNo ? { ...order, status: latest.status } : order);
     finishOrder(latest);
-    pendingOrder.value ??= orders.value.find(order => order.status === "pending") ?? null;
+    if (activeSection.value === "orders") pendingOrder.value ??= orders.value.find(order => order.status === "pending") ?? null;
   } catch (error) {
-    if (!signal.aborted) errorMessage.value = error instanceof Error ? error.message : "订单状态暂时不可用";
+    if (signal.aborted) return;
+    if (cashierOrder.value?.tradeNo === pending.tradeNo) queryError.value = "暂时无法确认付款，请勿重复支付。";
+    else errorMessage.value = error instanceof Error ? error.message : "订单状态暂时不可用";
   } finally {
-    if (!signal.aborted) { loading.value = false; scheduleOrderPoll(); }
+    if (!signal.aborted) { checkingOrder.value = false; scheduleOrderPoll(); }
   }
 }
 async function cancelPendingOrder(tradeNo: string) {
@@ -422,24 +452,29 @@ async function cancelPendingOrder(tradeNo: string) {
 async function purchase(plan: SottoPlan) {
   const current = session.value;
   const section = activeSection.value;
-  if (!current || processingPlan.value || pendingPayment.value || loading.value || !canPurchase(plan)) return;
+  if (!current || processingPlan.value || hasPendingPayment.value || loading.value || !canPurchase(plan)) return;
   const provider = plan.paymentProviders.find(item => /^epay:wxpay$/i.test(item))
     ?? plan.paymentProviders.find(item => /^epay:alipay$/i.test(item))
     ?? plan.paymentProviders.find(item => item.toLowerCase().startsWith("epay:")) ?? plan.paymentProviders[0];
   if (!provider) { errorMessage.value = "该商品暂未配置可用支付方式"; return; }
-  try { await ElMessageBox.confirm(`确认购买「${plan.title}」？`, "确认购买", { type: "info", confirmButtonText: "继续支付", cancelButtonText: "再想想" }); } catch { return; }
-  if (disposed || session.value !== current || activeSection.value !== section || processingPlan.value || pendingPayment.value || !canPurchase(plan)) return;
   processingPlan.value = plan.id;
   errorMessage.value = "";
   try {
-    const payment = await createSottoOrder(current, plan, provider);
+    const nativeQr = /^epay:(wxpay|alipay)$/i.test(provider);
+    const payment = await createSottoOrder(current, plan, provider, nativeQr ? "native_qr" : undefined);
     if (disposed || session.value !== current) return;
-    pendingPayment.value = payment;
-    pendingOrder.value = { tradeNo: payment.tradeNo, product: plan.product };
     orderPage.value = 1;
     loadedAt.value.orders = 0;
-    paymentFeedback.value = { type: "warning", title: "等待支付", message: "支付后返回查看服务端确认结果。" };
-    if (activeSection.value === section) { selectSection("orders"); openPayment(); }
+    const order = payment.order ?? await getSottoOrder(current, plan.product, payment.tradeNo);
+    if (disposed || session.value !== current) return;
+    if (!payment.order) {
+      order.planTitle = plan.title;
+      legacyPayment.value = payment;
+    }
+    paymentFeedback.value = null;
+    if (order.status !== "pending") { finishOrder(order); return; }
+    pendingOrder.value = order;
+    if (activeSection.value === section) openPayment(order);
     else if (activeSection.value === "orders") void refresh();
   } catch (error) {
     if (!disposed && session.value === current) {
@@ -448,18 +483,34 @@ async function purchase(plan: SottoPlan) {
     }
   } finally { if (session.value === current) processingPlan.value = null; }
 }
-function openPayment() {
-  if (!pendingPayment.value) return;
-  if (pendingPayment.value.paymentMode === "wechat_jsapi") {
-    paymentFeedback.value = { type: "warning", title: "请在微信内完成支付", message: "当前订单返回的是微信 JSAPI 支付参数，请在微信内打开秀影并继续支付。" };
-    ElMessage.info("请在微信内打开秀影完成微信支付");
-    return;
-  }
-  try { submitSottoPaymentForm(pendingPayment.value); paymentQrVisible.value = true; } catch (error) { errorMessage.value = error instanceof Error ? error.message : "无法打开支付页面"; }
+function canResume(order: unknown) {
+  if (!order || typeof order !== "object") return false;
+  const value = order as Partial<SottoOrder>;
+  return value.status === "pending" && (value.canResume === true || value.tradeNo === legacyPayment.value?.tradeNo);
+}
+function openPayment(value: unknown) {
+  if (!value || typeof value !== "object") return;
+  const order = value as SottoOrder;
+  if (!canResume(order) || cancellingOrder.value) return;
+  queryError.value = "";
+  pendingOrder.value = cashierOrder.value = order;
+  scheduleOrderPoll();
+}
+function closeCashier() {
+  cashierOrder.value = null;
+  scheduleOrderPoll();
+}
+function viewOrders() {
+  closeCashier();
+  selectSection("orders");
+}
+function continueCreation() {
+  closeCashier();
+  if (props.section) void router.push("/home");
 }
 function handleVisibilityChange() {
   if (document.hidden) stopOrderPolling();
-  else if (activeSection.value === "orders" && pendingOrder.value) void refreshOrders();
+  else if (pendingOrder.value) void refreshOrders();
 }
 function syncSession() {
   const next = getSottoSession();
@@ -482,9 +533,9 @@ function syncSession() {
   subscription.value = null;
   orders.value = [];
   pendingOrder.value = null;
-  pendingPayment.value = null;
+  legacyPayment.value = undefined;
   paymentFeedback.value = null;
-  paymentQrVisible.value = false;
+  cashierOrder.value = null;
   processingPlan.value = null;
   usagePage.value = 1;
   usageSummary.value = null;
@@ -498,7 +549,8 @@ watch([activeSection, () => session.value?.appAccessToken, () => session.value?.
   sectionController.abort();
   sectionController = new AbortController();
   stopOrderPolling();
-  if (activeSection.value !== "orders" || !session.value) paymentQrVisible.value = false;
+  cashierOrder.value = null;
+  checkingOrder.value = false;
   errorMessage.value = "";
   loading.value = false;
   if (!session.value) { void startLogin(); return; }
@@ -538,7 +590,7 @@ onBeforeUnmount(() => {
 .keyConnect { border: 1px solid var(--el-border-color-light); border-radius: var(--ui-radius-large); padding: 12px 16px; color: var(--el-text-color-secondary); font-size: 12px; }.keyConnect summary { cursor: pointer; color: var(--el-text-color-primary); font-weight: 600; }.keyForm { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 12px; }.keyConnect p { margin: 8px 0 0; font-size: 11px; }
 @media (max-width: 700px) { .loginIntro, .billingHeader, .accountStrip, .pendingOrder { align-items: flex-start; flex-direction: column; }.subscriptionSummary { grid-template-columns: repeat(2, minmax(0, 1fr)); }.subscriptionSummary .el-button { grid-column: 1 / -1; justify-self: start; }.pendingActions { flex-wrap: wrap; }.planGrid { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .keyForm { grid-template-columns: 1fr; } }
-.keySummary, .paymentFeedback { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 16px; border: 1px solid var(--el-border-color-light); border-radius: var(--ui-radius-large); background: var(--el-bg-color); }.keySummary div { display: grid; gap: 4px; }.keySummary span, .paymentFeedback span { color: var(--el-text-color-secondary); font-size: 11px; }.keySummary strong { color: var(--el-text-color-primary); font-size: 14px; }.paymentFeedback { grid-template-columns: 1fr; }.paymentFeedback.success { border-color: color-mix(in srgb, var(--el-color-success) 45%, var(--el-border-color-light)); background: color-mix(in srgb, var(--el-color-success) 7%, var(--el-bg-color)); }.paymentFeedback.error { border-color: color-mix(in srgb, var(--el-color-danger) 45%, var(--el-border-color-light)); background: color-mix(in srgb, var(--el-color-danger) 7%, var(--el-bg-color)); }.paymentQrDialog { display: grid; justify-items: center; gap: 14px; text-align: center; }.paymentQrDialog p { margin: 0; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
+.keySummary, .paymentFeedback { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 16px; border: 1px solid var(--el-border-color-light); border-radius: var(--ui-radius-large); background: var(--el-bg-color); }.keySummary div { display: grid; gap: 4px; }.keySummary span, .paymentFeedback span { color: var(--el-text-color-secondary); font-size: 11px; }.keySummary strong { color: var(--el-text-color-primary); font-size: 14px; }.paymentFeedback { grid-template-columns: 1fr; }.paymentFeedback.success { border-color: color-mix(in srgb, var(--el-color-success) 45%, var(--el-border-color-light)); background: color-mix(in srgb, var(--el-color-success) 7%, var(--el-bg-color)); }.paymentFeedback.error { border-color: color-mix(in srgb, var(--el-color-danger) 45%, var(--el-border-color-light)); background: color-mix(in srgb, var(--el-color-danger) 7%, var(--el-bg-color)); }
 @media (max-width: 700px) { .keySummary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .usageSection { display: grid; gap: 12px; padding-top: 4px; }
 .usageSection :deep(.el-table) { width: 100%; }

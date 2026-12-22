@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { t, translateMessage } from "@/lib/i18n";
+import { getNexApiHeaders, nexApiBrowserUrl, nexApiServerOrigin } from "@/lib/nexApi";
 import type {
   AuthenticatedOptions, Captcha, Channel, CreateSubAccountParams, ForgotPasswordParams, Login, LoginParams, ModelData, ModelDataParams, Plugin, PluginExistence, PluginIdentity, PluginsParams, PluginType, PluginUploadSignature, PluginUploadSignatureParams, PointsConsumption,
   PointsConsumptionParams, PreviewData, ProviderSources, RegisterParams, RequestOptions, SmsParams, SubAccountsPage, SubAccountsParams, TaskRecordsPage, TaskRecordsParams,
@@ -8,13 +9,6 @@ import type {
 
 const pluginTypes: PluginType[] = ["node", "tool", "skill", "agent", "ext"];
 
-// 发现插件列表改为从 new-api 拉取。new-api 已把插件包落盘并分发稳定直链，
-// 安装/下载流程复用原有 link 逻辑，这里只替换列表来源。
-// 地址优先取 NEX_API_SERVER_ORIGIN；未配置时按环境回退：开发用本地 new-api，
-// 生产用线上地址，与 Web 端 sottoBilling 的约定保持一致。
-const xiuyingCatalogBaseUrl = (process.env.NEX_API_SERVER_ORIGIN?.trim()
-  || (process.env.NODE_ENV === "dev" ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com")).replace(/\/+$/, "");
-
 async function fetchXiuyingCatalog(body: Record<string, unknown>, signal?: AbortSignal) {
   type CatalogPayload = { code?: unknown; message?: unknown; data?: { list?: unknown; total?: unknown } };
   const timeout = AbortSignal.timeout(20000);
@@ -22,10 +16,10 @@ async function fetchXiuyingCatalog(body: Record<string, unknown>, signal?: Abort
   let response: Response;
   let payload: CatalogPayload | null = null;
   try {
-    response = await fetch(`${xiuyingCatalogBaseUrl}/api/xiuying/plugins/discover`, {
+    response = await fetch(`${nexApiServerOrigin}/api/xiuying/plugins/discover`, {
       method: "POST",
       signal: combined,
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      headers: { ...getNexApiHeaders(), Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     payload = await response.json().catch(() => null) as CatalogPayload | null;
@@ -33,7 +27,7 @@ async function fetchXiuyingCatalog(body: Record<string, unknown>, signal?: Abort
     if (signal?.aborted) fail("请求已取消", 499);
     if (timeout.aborted) fail("插件市场请求超时，请重试", 504);
     if (error instanceof Error && "status" in error) throw error;
-    fail(`插件市场请求失败：无法连接 ${xiuyingCatalogBaseUrl}，请检查 new-api 地址或网络连接`, 502);
+    fail(`插件市场请求失败：无法连接 ${nexApiServerOrigin}，请检查 new-api 地址或网络连接`, 502);
   }
   // 非 2xx：透传 new-api 的错误信息，便于定位（如未部署/未导入/地址错误）。
   if (!response.ok) {
@@ -580,7 +574,8 @@ export class Toonflow implements Channel {
         ...item, supplier: item.supplier ?? undefined, desc: item.desc ?? undefined,
         link: item.link ?? undefined, fileName: item.fileName ?? undefined, isCollected: item.isCollected ?? false,
         rejectReason: item.rejectReason ?? undefined, tags: item.tags ?? [],
-        demoVideoUrl: item.demoVideoUrl || undefined, coverUrl: item.coverUrl || undefined,
+        demoVideoUrl: item.demoVideoUrl ? nexApiBrowserUrl(item.demoVideoUrl) : undefined,
+        coverUrl: item.coverUrl ? nexApiBrowserUrl(item.coverUrl) : undefined,
       })),
     };
   }

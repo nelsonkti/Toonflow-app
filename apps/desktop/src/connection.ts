@@ -5,6 +5,7 @@ import { posix } from "node:path";
 import type { AddressInfo, Socket } from "node:net";
 import type { Server } from "node:http";
 import { createRemoteConnection } from "@toonflow/server/remoteConnection";
+import { getNexApiHeaders, nexApiServerOrigin } from "@toonflow/server/nexApi";
 import { getMobileLinkConfig, getMobileLinkStatus, startMobileLinkRuntime, stopMobileLinkRuntime, suspendMobileLinkRuntime } from "@toonflow/server/mobileLink";
 import { initializeMcpRuntime, stopMcpRuntime } from "@toonflow/server/mcp";
 import { startAutomations, stopAutomations } from "@toonflow/server/agent/automations";
@@ -129,11 +130,10 @@ export default async function createDesktopConnection(app: express.Express, dire
     gateway.all(/^\/api\/desktop\/sotto\/([a-z0-9-]+)\/(session|logout|wechat\/qr\/start|wechat\/qr\/poll)$/, async (req, res) => {
       const action = req.params[1];
       if (req.method !== (action === "session" ? "GET" : "POST")) return void res.sendStatus(405);
-      const api = process.env.NEX_API_SERVER_ORIGIN || (process.env.NODE_ENV === "dev" ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com");
       try {
-        const response = await fetch(`${api}/api/app-auth/${req.params[0]}/${action}`, {
+        const response = await fetch(`${nexApiServerOrigin}/api/app-auth/${req.params[0]}/${action}`, {
           method: req.method, redirect: "error", signal: AbortSignal.timeout(15000),
-          headers: { Authorization: req.get("Authorization") ?? "", "X-Sotto-Client": "sotto-images", "Content-Type": "application/json" },
+          headers: { ...getNexApiHeaders(), Authorization: req.get("Authorization") ?? "", "Content-Type": "application/json" },
           body: action === "wechat/qr/poll" ? JSON.stringify({ flow_id: req.body?.flow_id }) : undefined,
         });
         res.status(response.status).json(await response.json());

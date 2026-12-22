@@ -9,6 +9,8 @@
     "./desktop": "./src/types/desktop.ts",
     "./pluginDevelopment": "./src/lib/pluginDevelopment.ts",
     "./platform": "./src/lib/platform.ts",
+    "./nexApi": "./src/lib/nexApi.ts",
+    "./nexApiHeaders": "./src/lib/nexApiHeaders.ts",
     "./documentFormats": "./src/lib/documentFormats.ts",
     "./nodeMenu": "./src/lib/nodeMenu.ts",
     "./modelReasoning": "./src/lib/modelReasoning.ts",

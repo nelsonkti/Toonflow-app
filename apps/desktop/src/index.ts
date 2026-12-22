@@ -1,5 +1,6 @@
 import { setLocaleFallback, t, translateMessage } from "@toonflow/server/i18n";
 import { setRuntimeHost } from "@toonflow/server/platform";
+import { getNexApiHeaders } from "@toonflow/server/nexApi";
 import { detectLocale, normalizeLocale } from "@toonflow/i18n";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -204,6 +205,7 @@ async function start() {
           const params = new URLSearchParams(location.search);
           if (window === window.top && location.protocol === "http:" && location.hostname === "127.0.0.1"
             && params.get("remote") !== "1" && params.get("host") !== "1") {
+            window.sottoDesktopTarget = ${JSON.stringify(channel === "stable" && !isTestBuild ? getNexApiHeaders()["X-Sotto-Desktop"] : undefined)};
             window.sottoDesktopFetch = (path, init) => fetch(location.origin + "/api/desktop/sotto/" + path, {
               ...init, redirect: "error", headers: { ...init.headers, "x-toonflow-session": ${JSON.stringify(sessionSecret)} },
             });

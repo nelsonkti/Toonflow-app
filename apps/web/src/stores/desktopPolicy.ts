@@ -68,7 +68,7 @@ export function refreshDesktopPolicy() {
     }
     policyError.value = "";
     const policyInstaller = policy.delivery === "installer" && policy.latestVersion && policy.downloadUrl
-      ? { version: policy.latestVersion, url: policy.downloadUrl } : undefined;
+      ? { version: policy.latestVersion, url: policy.downloadUrl, recommended: policy.recommended === true } : undefined;
     const websiteDownload = websiteInstaller && versionPattern.test(websiteInstaller.version) && /^https?:\/\//.test(websiteInstaller.url)
       && websiteInstaller.version.localeCompare(version, "en", { numeric: true }) > 0
       && (!policy.latestVersion || websiteInstaller.version.localeCompare(policy.latestVersion, "en", { numeric: true }) >= 0)
@@ -90,19 +90,3 @@ export function refreshDesktopPolicy() {
 }
 
 declare global { interface Window { sottoDesktopTarget?: string } }
-export function observeDesktopPolicy() {
-  let last = Date.now();
-  function checkIfDue() {
-    if (Date.now() - last < (forcedUpdate.value || policyError.value ? 60000 : 300000)) return;
-    last = Date.now();
-    void refreshDesktopPolicy();
-  }
-  const timer = window.setInterval(checkIfDue, 15000);
-  window.addEventListener("focus", checkIfDue);
-  window.addEventListener("online", refreshDesktopPolicy);
-  return () => {
-    window.clearInterval(timer);
-    window.removeEventListener("focus", checkIfDue);
-    window.removeEventListener("online", refreshDesktopPolicy);
-  };
-}

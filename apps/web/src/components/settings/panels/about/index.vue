@@ -45,8 +45,8 @@
         </div>
       </div>
       <div v-if="isLocalDesktop && !snapshot?.isTestBuild" class="autoUpdateSetting">
-        <span>自动更新</span>
-        <el-switch :modelValue="desktopAutoUpdate" size="small" :loading="autoUpdateSaving" :disabled="!actualPlatform.isLocalDesktop" aria-label="自动更新" @change="(value) => saveAutoUpdate(value === true)" />
+        <div>自动下载更新<small>关闭后仍会提示新版本。安装前会请你确认。</small></div>
+        <el-switch :modelValue="desktopAutoUpdate" size="small" :loading="autoUpdateSaving" :disabled="!actualPlatform.isLocalDesktop" aria-label="自动下载更新" @change="(value) => saveAutoUpdate(value === true)" />
       </div>
       <div v-if="!isMobile && snapshot?.hash" class="buildInfo">
         <span>构建标识</span>
@@ -181,6 +181,7 @@ import logoUrl from "@toonflow/assets/sottoLogo.png";
 import { saveSettings } from "@/stores/settings";
 import {
   desktopAutoUpdate,
+  confirmDesktopInstall,
   desktopUpdateSource as updateSource,
   desktopUpdateCustomUrl as customUpdateUrl,
   desktopUpdateSnapshot as snapshot,
@@ -303,6 +304,7 @@ function formatBytes(bytes: number) {
 
 async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
   if (working.value || sourceSaving.value) return;
+  if (nextAction === "apply" && !await confirmDesktopInstall()) return;
   updateError.value = "";
   try {
     refreshing.value = nextAction === "check" && updateSource.value === "official";
@@ -399,6 +401,7 @@ async function runUpdate(nextAction: "read" | "check" | "download" | "apply") {
 
     &.updateCard {
       .autoUpdateSetting {
+        small { display: block; margin-top: 4px; color: var(--el-text-color-secondary); }
         display: flex;
         align-items: center;
         justify-content: space-between;

@@ -85,6 +85,10 @@ const tasks = new Map<string, MediaTask>();
 const operations = new Map<string, Promise<void>>();
 let activeCount = 0;
 
+export function getActiveMediaTaskCount() {
+  return activeCount;
+}
+
 function invalid(message: string, status = 400): never { throw Object.assign(new Error(message), { status }); }
 function requireOwner(owner?: AuthIdentity | null) {
   if (modelGateway.enabled() && !owner) invalid("请先登录秀影", 401);

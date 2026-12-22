@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { translate } from "@toonflow/i18n/vue";
-import { getSottoSession, sottoApiUrl } from "@/lib/sottoBilling";
+import { fetchNexApi, getSottoSession, sottoApiUrl } from "@/lib/sottoBilling";
 
 interface promotion {
   id: string; title: string; mobileTitle: string; badge: string; start: number; end: number; enabled: boolean; showCountdown: boolean;
@@ -116,7 +116,7 @@ async function refresh() {
   request = controller;
   const timeout = window.setTimeout(() => controller.abort(), 5000);
   try {
-    const response = await fetch(`${sottoApiUrl}/api/xiuying/promotion-banners`, { signal: controller.signal, cache: "no-store", credentials: "omit", redirect: "error" });
+    const response = await fetchNexApi("/api/xiuying/promotion-banners", { signal: controller.signal, cache: "no-store", credentials: "omit", redirect: "error" });
     if (!response.ok) throw new Error();
     const { data, success }: { data: promotionConfig; success: boolean } = await response.json();
     if (!success || !Number.isInteger(data.serverTime) || !Array.isArray(data.items) || !(data.interval >= 3 && data.interval <= 30)) throw new Error();

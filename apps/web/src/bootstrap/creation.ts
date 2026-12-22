@@ -17,11 +17,6 @@ export async function createCreationApp(session: UserSession): Promise<App<Eleme
   ]);
   await loadSettings();
   const app = createApp(appRoot);
-  if (actualPlatform.isLocalDesktop && !session.publicWeb) {
-    const { refreshDesktopPolicy, observeDesktopPolicy } = await import("@/stores/desktopPolicy");
-    await refreshDesktopPolicy();
-    app.onUnmount(observeDesktopPolicy());
-  }
   if (!session.publicWeb && !multiTenantEnabled.value) {
     const { registerCreativeCatalog } = await import("@/stores/sottoCatalog");
     app.onUnmount(await registerCreativeCatalog());
@@ -37,7 +32,10 @@ export async function createCreationApp(session: UserSession): Promise<App<Eleme
   if (!session.publicWeb) app.onUnmount(watch(multiTenantEnabled, enabled => { if (enabled) window.location.reload(); }));
   if (actualPlatform.isLocalDesktop && !session.publicWeb) {
     app.onUnmount(registerDesktopProtocol());
-    app.onUnmount(registerDesktopAutoUpdate());
+    const { creativeLoginRequired } = await import("@/stores/sottoCatalog");
+    app.onUnmount(watch(creativeLoginRequired, (required, _previous, onCleanup) => {
+      if (!required) onCleanup(registerDesktopAutoUpdate());
+    }, { immediate: true }));
   }
   return app;
 }

@@ -98,9 +98,29 @@ try {
 
   const output = join(stagingDir, outputName);
   const component = join(stagingDir, "toonflow.pkg");
+  const scriptsDir = join(stagingDir, "scripts");
+  mkdirSync(scriptsDir);
+  writeAtomicSync(join(scriptsDir, "postinstall"), `#!/bin/sh
+set -eu
+consoleUser=$(/usr/bin/stat -f '%Su' /dev/console)
+case "$consoleUser" in ''|root|loginwindow) exit 0;; esac
+/usr/bin/sudo -H -u "$consoleUser" -- /bin/sh -eu <<'USER_SCRIPT'
+agentDir="$HOME/Library/LaunchAgents"
+agent="$agentDir/${desktopConfig.app.identifier}.login.plist"
+/bin/mkdir -p "$agentDir"
+if [ ! -e "$agent" ] && [ ! -L "$agent" ]; then
+  /bin/cat > "$agent" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>Label</key><string>${desktopConfig.app.identifier}.login</string>
+  <key>ProgramArguments</key><array><string>/usr/bin/open</string><string>/Applications/${appName}</string></array>
+  <key>RunAtLoad</key><true/>
+</dict></plist>
+PLIST
+fi
+USER_SCRIPT
+`, { mode: 0o755 });
   if (externalRuntime) {
-    const scriptsDir = join(stagingDir, "scripts");
-    mkdirSync(scriptsDir);
     copyFileSync(bunPath, join(scriptsDir, "runtimeInstaller"));
     chmodSync(join(scriptsDir, "runtimeInstaller"), 0o755);
     copyFileSync(join(resources, "runtimeInfo.json"), join(scriptsDir, "runtimeInfo.json"));
@@ -137,7 +157,7 @@ trap 'exit 2' HUP INT TERM
       "--identifier", desktopConfig.app.identifier, "--version", version, "--install-location", "/Applications",
       "--compression", "latest", "--min-os-version", "14.0", component]);
   } else {
-    await run(["/usr/bin/pkgbuild", "--component", appPath, "--install-location", "/Applications",
+    await run(["/usr/bin/pkgbuild", "--root", applicationDir, "--scripts", scriptsDir, "--install-location", "/Applications",
       "--identifier", desktopConfig.app.identifier, "--version", version, component]);
   }
   const identity = JSON.stringify({

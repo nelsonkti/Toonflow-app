@@ -1,4 +1,5 @@
 import { t, translateMessage } from "@/lib/i18n";
+import { getNexApiHeaders } from "@/lib/nexApi";
 import { mkdir, mkdtemp, lstat, readFile, readdir, rename, rm, unlink, writeFile } from "@toonflow/file";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -91,7 +92,7 @@ async function download(url: string, limit: number, label: string, callerSignal?
   const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout;
   try {
     for (let redirects = 0; redirects <= 5; redirects++) {
-      const response = await fetch(address, { signal, redirect: "manual" });
+      const response = await fetch(address, { headers: getNexApiHeaders(address), signal, redirect: "manual" });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get("location");
         await response.body?.cancel();

@@ -217,7 +217,7 @@ async function configuredProvider(request: MediaGenerationRequest, mediaType: "i
     const { account, models } = xiuyingAccountMedia();
     const selected = models.find(model => model.id === request.modelId && model.type === mediaType);
     if (!account || !selected) invalid("该模型未获当前秀影账户授权，请刷新模型目录");
-    const provider = await loadMediaProviderSource(xiuyingSource as unknown as string, { apiKey: account.apiKey, apiUrl: account.apiUrl, protocol: selected.protocol }, signal, undefined, directory, saveTaskData);
+    const provider = await loadMediaProviderSource(xiuyingSource as unknown as string, { apiKey: account.apiKey, apiUrl: account.apiUrl, headers: account.headers, protocol: selected.protocol }, signal, undefined, directory, saveTaskData);
     return { provider, request };
   }
   const info = await getMediaProvider(request.providerId);

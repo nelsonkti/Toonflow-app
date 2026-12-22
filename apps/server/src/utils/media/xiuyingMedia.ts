@@ -3,7 +3,7 @@ import type { Provider } from "@toonflow/providers";
 async function call(context: ProviderContext, path: string, init: RequestInit = {}) {
   const base = String(context.config.apiUrl).replace(/\/+$/, "");
   const url = path.startsWith("/v1beta/") ? base.replace(/\/v1$/, "") + path : base + path;
-  const response = await context.tool.fetch(url, { ...init, headers: { Authorization: `Bearer ${context.config.apiKey}`, "X-Sotto-Client": "sotto-images", ...init.headers } });
+  const response = await context.tool.fetch(url, { ...init, headers: { Authorization: `Bearer ${context.config.apiKey}`, ...context.config.headers as Record<string, string>, ...init.headers } });
   if (!response.ok) throw new Error(`秀影模型请求失败（HTTP ${response.status}）`);
   return response;
 }

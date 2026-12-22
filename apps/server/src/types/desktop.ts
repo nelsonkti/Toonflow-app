@@ -8,9 +8,10 @@ export type desktopNotice = {
 export type desktopPolicy = {
   hasUpdate: boolean; forceUpdate: boolean; latestVersion?: string; minSupportedVersion?: string; hash?: string; downloadUrl?: string;
   title?: string; description?: string; forceUpdateMessage?: string; delivery?: "installer";
+  recommended?: boolean; publishAt?: number; installerSize?: number;
   announcements: desktopNotice[]; changelog: { version: string; title: string; notes: string }[];
 };
-export type websiteInstaller = { version: string; url: string };
+export type websiteInstaller = { version: string; url: string; recommended?: boolean; publishAt?: number; fileSize?: number; description?: string };
 export type desktopPolicyResponse = {
   platform: string; arch: string; version: string; channel: string; isTestBuild: boolean;
   policy?: desktopPolicy; websiteInstaller?: websiteInstaller;
@@ -26,6 +27,7 @@ export type desktopUpdateAttempt = {
 };
 
 export type updateSnapshot = {
+  activeMediaTasks: number;
   version: string;
   channel: string;
   hash: string;

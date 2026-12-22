@@ -2,6 +2,7 @@ import { getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/pro
 import { getSupportedThinkingLevels, type KnownApi, type Model, type ThinkingLevelMap } from "@earendil-works/pi-ai";
 import { defaultThinkingLevels, thinkingLevels, type ThinkingLevel } from "@/lib/modelReasoning";
 import { getRuntimePlatform } from "@/lib/platform";
+import { getNexApiHeaders } from "@/lib/nexApi";
 import conf from "@/utils/conf";
 import { findModelContextLimits } from "@/utils/ai/modelContextLimits";
 import { validateHeaderName, validateHeaderValue } from "node:http";
@@ -74,7 +75,7 @@ export function getConfiguredProviders() {
     if (item?.id?.toLowerCase() === "toonflow") return false;
     if (item?.id !== "xiuyingApiKey") return true;
     return item.expiresAt > Date.now() && (!desktopOrigin || item.apiUrl === `${desktopOrigin}/v1`);
-  }) : [];
+  }).map(item => item?.id === "xiuyingApiKey" ? { ...item, headers: getNexApiHeaders() } : item) : [];
   return [...(account ? [account] : []), ...custom];
 }
 

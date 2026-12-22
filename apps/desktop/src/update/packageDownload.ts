@@ -2,6 +2,7 @@ import { createWriteStream, lstatSync, readFileSync } from "@toonflow/file";
 import { file } from "@toonflow/file/bun";
 import type { updateSnapshot } from "@toonflow/server/desktop";
 import { t } from "@toonflow/server/i18n";
+import { getNexApiHeaders } from "@toonflow/server/nexApi";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -43,7 +44,7 @@ async function fetchAsset(baseUrl: string, name: string, signal: AbortSignal) {
       (requiresHttps || url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))) {
       throw new Error(t`更新地址无效`);
     }
-    const response = await fetch(url, { signal, redirect: "manual" });
+    const response = await fetch(url, { headers: getNexApiHeaders(url), signal, redirect: "manual" });
     if (response.ok && response.body) return response.body;
     await response.body?.cancel();
     const location = response.headers.get("location");

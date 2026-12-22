@@ -6,6 +6,11 @@
   <el-dialog v-if="panel" :key="panel + (notice?.id ?? '')" :modelValue="true" :title="title" width="min(620px, 92vw)" alignCenter appendToBody
     :showClose="closable" :closeOnClickModal="false" :closeOnPressEscape="closable" :beforeClose="dismiss">
     <div class="desktopMessages">
+      <div v-if="(panel === 'update' || panel === 'installer') && (releaseDate || installerSize || recommendedUpdate)" class="releaseMeta">
+        <el-tag v-if="recommendedUpdate" type="warning" size="small">推荐更新</el-tag>
+        <span v-if="releaseDate">发布于 {{ releaseDate }}</span>
+        <span v-if="installerSize">完整安装包 {{ installerSize }}</span>
+      </div>
       <template v-if="panel === 'update' && policy">
         <p>当前版本 v{{ desktopVersion }} → 新版本 v{{ policy.latestVersion }}</p>
         <el-alert v-if="forcedUpdate" type="warning" :closable="false" :title="policy.forceUpdateMessage || '当前版本已停止支持，请升级后继续使用。'" />
@@ -20,11 +25,13 @@
       </template>
       <template v-else-if="panel === 'installer' && officialInstaller">
         <p>当前版本 v{{ desktopVersion }} → 新版本 v{{ officialInstaller.version }}</p>
+        <div v-html="renderContent(officialInstaller.description)" />
         <p>此版本仅提供官网安装包。请手动下载，保存项目并退出秀影后再安装。</p>
       </template>
-      <template v-else-if="panel === 'ready'">
+      <template v-else-if="panel === 'manifest'">
         <p>当前版本 v{{ snapshot?.version }} → 新版本 v{{ snapshot?.latestVersion }}</p>
-        <p>更新包已准备完成，请保存项目并等待任务结束后再安装。</p>
+        <p v-if="snapshot?.updateReady">更新包已准备完成，请保存项目并等待任务结束后再安装。</p>
+        <el-progress v-else-if="progress?.total" :percentage="Math.min(100, Math.round(progress.received / progress.total * 100))" />
         <p v-if="updateError" role="alert">{{ updateError }}</p>
       </template>
       <div v-else-if="panel === 'notice'" v-html="renderContent(notice?.body)" />
@@ -33,21 +40,23 @@
         <el-empty v-if="!entries.length" :description="policyLoading ? '正在加载…' : panel === 'inbox' ? '暂无适用于当前客户端的公告' : '暂无更新日志'" />
         <article v-for="entry in entries" :key="entry.key"><h3>{{ entry.title }}</h3><div v-html="renderContent(entry.body)" /></article>
       </template>
-      <p v-if="policyError" role="status">{{ policyError }}</p>
+      <p v-if="policyError && (forcedUpdate || policySection || rechecking)" role="status">{{ policyError }}</p>
     </div>
     <template #footer>
       <div class="messageActions">
-        <template v-if="panel === 'installer' || panel === 'ready'">
-          <el-button @click="rememberPolicy(updateKey)">忽略此版本</el-button>
-          <el-button @click="dismiss">稍后提醒</el-button>
+        <template v-if="!forcedUpdate && ['installer', 'manifest', 'update'].includes(panel)">
+          <el-button v-if="!recommendedUpdate" link @click="rememberPolicy(updateKey)">忽略此版本</el-button>
+          <el-button v-if="desktopUpdateAction === 'download'" @click="backgroundDownload = true">后台下载</el-button>
+          <el-button v-else @click="dismiss">{{ ready || (panel === 'manifest' && snapshot?.updateReady) ? '稍后安装' : '稍后提醒' }}</el-button>
+        </template>
+        <template v-if="panel === 'installer' || panel === 'manifest'">
           <el-button v-if="panel === 'installer' && officialInstaller" type="primary" tag="a" :href="officialInstaller.url" target="_blank" rel="noopener noreferrer" @click="dismiss">下载安装包</el-button>
-          <el-button v-else type="primary" :loading="busy" @click="update">{{ snapshot?.usesSystemInstaller ? '打开系统安装器' : '重启并更新' }}</el-button>
+          <el-button v-else-if="snapshot?.canUpdate" type="primary" :loading="busy" @click="update">{{ snapshot.updateReady ? (snapshot.usesSystemInstaller ? '打开系统安装器' : '重启并更新') : '下载更新' }}</el-button>
         </template>
         <template v-else-if="panel === 'update'">
           <el-button v-if="forcedUpdate" @click="quit">退出应用</el-button>
-          <template v-else><el-button @click="rememberPolicy(updateKey)">忽略此版本</el-button><el-button @click="dismiss">稍后提醒</el-button></template>
-          <el-button :loading="policyLoading" @click="refreshDesktopPolicy">重新检测</el-button>
-          <el-button v-if="policy?.downloadUrl" :type="manualOnly ? 'primary' : 'default'" tag="a" :href="policy.downloadUrl" target="_blank" rel="noopener noreferrer">{{ manualOnly ? '下载安装包' : '手动下载' }}</el-button>
+          <el-button v-if="policyError || error || updateError" :loading="policyLoading" @click="rechecking = true; refreshDesktopPolicy()">重新检测</el-button>
+          <el-button v-if="policy?.downloadUrl && (manualOnly || !forcedUpdate || error || updateError)" :type="manualOnly ? 'primary' : 'default'" tag="a" :href="policy.downloadUrl" target="_blank" rel="noopener noreferrer" @click="dismiss">{{ manualOnly ? '下载安装包' : '手动下载' }}</el-button>
           <el-button v-if="!manualOnly" type="primary" :loading="busy" @click="update">{{ ready ? (snapshot?.usesSystemInstaller ? '打开系统安装器' : '重启并更新') : '下载更新' }}</el-button>
         </template>
         <template v-else><el-button v-if="policySection" :loading="policyLoading" @click="refreshDesktopPolicy">刷新</el-button><el-button type="primary" @click="dismiss">我知道了</el-button></template>
@@ -58,13 +67,12 @@
 
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, watch } from "vue";
-import { ElMessageBox } from "element-plus";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import { desktopPolicyInfo as policy, forcedUpdate, policyLoading, policyError, policySection, refreshDesktopPolicy,
   desktopVersion, rememberPolicy, policyWasSeen, type desktopNotice } from "@/stores/desktopPolicy";
-import { desktopUpdateSnapshot as snapshot, desktopUpdateAction, desktopAutoUpdate, desktopUpdateError as updateError, runDesktopUpdate, desktopUpdateSource,
-  desktopUpdateKey, manualUpdateVisible, officialInstaller } from "@/stores/desktopUpdate";
+import { desktopUpdateSnapshot as snapshot, desktopUpdateAction, desktopUpdatePrompt, optionalUpdate, updateKey, desktopUpdateError as updateError, runDesktopUpdate, desktopUpdateSource,
+  desktopUpdateKey, manualUpdateVisible, officialInstaller, recommendedUpdate, confirmDesktopInstall } from "@/stores/desktopUpdate";
 import { getSottoSession } from "@/lib/sottoBilling";
 import { creativeLoginRequired } from "@/stores/sottoCatalog";
 
@@ -95,35 +103,36 @@ const banner = computed(() => !props.blocked && unread.value.find(item => item.m
 const notice = computed(() => unread.value.find(item => item.mode === "dialog"));
 const currentNotes = computed(() => policy.value?.changelog.find(item => item.version === desktopVersion.value));
 const notesKey = computed(() => "notes:" + desktopVersion.value);
-const optionalUpdate = computed(() => {
-  if (officialInstaller.value && policy.value?.delivery !== "installer") return "installer";
-  if (desktopUpdateSource.value === "official" && policy.value?.hasUpdate) return "update";
-  if (snapshot.value?.updateReady && !snapshot.value.installFailure) return "ready";
-  return "";
-});
-const updateKey = computed(() => {
-  if (optionalUpdate.value === "installer") return "installer:" + officialInstaller.value?.version;
-  if (optionalUpdate.value === "ready") return ["ready", desktopUpdateSource.value, snapshot.value?.latestVersion, snapshot.value?.latestHash].join(":");
-  return "update:" + policy.value?.latestVersion;
-});
 watch([manualUpdateVisible, updateKey], () => {
   if (manualUpdateVisible.value && optionalUpdate.value && !forcedUpdate.value) rememberPolicy(updateKey.value, false);
 });
 watch(forcedUpdate, forced => { if (forced) manualUpdateVisible.value = false; });
 watch(policySection, section => { if (section) void refreshDesktopPolicy(); });
+const backgroundDownload = ref(false);
+const rechecking = ref(false);
+watch(desktopUpdateAction, action => { if (action !== "download") backgroundDownload.value = false; });
 const panel = computed(() => {
   if (forcedUpdate.value) return "update";
   if (props.blocked) return "";
   if (policySection.value) return policySection.value;
+  if (backgroundDownload.value) return "";
+  if (desktopUpdatePrompt.value) return desktopUpdatePrompt.value;
   if (notice.value) return "notice";
   if (currentNotes.value && !policyWasSeen(notesKey.value)) return "notes";
-  if (desktopAutoUpdate.value && !manualUpdateVisible.value && !policyWasSeen(updateKey.value)) return optionalUpdate.value;
   return "";
+});
+const releaseDate = computed(() => {
+  const published = panel.value === "installer" ? officialInstaller.value?.publishAt : panel.value === "update" ? policy.value?.publishAt : undefined;
+  return published && published > 0 ? new Date(published * 1000).toLocaleDateString() : "";
+});
+const installerSize = computed(() => {
+  const size = panel.value === "installer" ? officialInstaller.value?.fileSize : panel.value === "update" ? policy.value?.installerSize : undefined;
+  return size && size > 0 ? `${(size / 1024 / 1024).toFixed(1)} MB` : "";
 });
 const title = computed(() => {
   if (panel.value === "installer") return "发现新版本";
-  if (panel.value === "ready") return "更新已准备完成";
-  if (panel.value === "update") return policy.value?.title || (forcedUpdate.value ? "需要更新秀影" : "发现新版本");
+  if (panel.value === "manifest") return snapshot.value?.updateReady ? "更新已准备完成" : "发现新版本";
+  if (panel.value === "update") return ready.value ? "更新已准备完成" : policy.value?.title || (forcedUpdate.value ? "需要更新秀影" : "发现新版本");
   if (panel.value === "notice") return notice.value?.title;
   if (panel.value === "notes") return "更新说明 · 秀影 v" + desktopVersion.value;
   return panel.value === "inbox" ? "系统公告" : "更新日志";
@@ -150,18 +159,19 @@ const ready = computed(() => snapshot.value?.updateReady && desktopUpdateSource.
 async function update() {
   if (busy.value || policyLoading.value || (panel.value === "update" && manualOnly.value)) return;
   error.value = "";
-  const prepared = panel.value === "ready" ? snapshot.value : undefined;
+  if (panel.value === "manifest" && !snapshot.value?.updateReady) {
+    await runDesktopUpdate("download").catch(() => {});
+    return;
+  }
+  const prepared = panel.value === "manifest" ? snapshot.value : undefined;
   const source = desktopUpdateKey.value;
   const install = ready.value || !!prepared;
   const target = policy.value?.hash;
   const version = policy.value?.latestVersion;
   if (install) {
-    const confirmed = await ElMessageBox.confirm("安装可能关闭客户端并中断任务，请先保存项目并等待任务完成。", "确认安装更新", {
-      confirmButtonText: "已保存，继续安装", cancelButtonText: "取消", type: "warning",
-    }).then(() => true, () => false);
-    if (!confirmed) return;
+    if (!await confirmDesktopInstall()) return;
     if (prepared) {
-      if (panel.value !== "ready" || source !== desktopUpdateKey.value || !snapshot.value?.updateReady || busy.value
+      if (panel.value !== "manifest" || source !== desktopUpdateKey.value || !snapshot.value?.updateReady || busy.value
         || prepared.latestHash !== snapshot.value.latestHash || prepared.latestVersion !== snapshot.value.latestVersion) return;
       await runDesktopUpdate("apply").catch(() => {});
       return;
@@ -192,6 +202,7 @@ async function update() {
 <style scoped lang="scss">
 .desktopBanner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1900; padding: 8px 18px; border-radius: 10px; box-shadow: var(--el-box-shadow); background: var(--el-bg-color); }
 .desktopMessages { max-height: 54vh; overflow: auto; overflow-wrap: anywhere; line-height: 1.7;
+  .releaseMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; color: var(--el-text-color-secondary); }
   :deep(img) { max-width: 100%; }
   :deep(pre) { white-space: pre-wrap; }
   article + article { border-top: 1px solid var(--el-border-color); }

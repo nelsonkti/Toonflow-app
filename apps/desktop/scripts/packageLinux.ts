@@ -39,8 +39,9 @@ try {
   const controlDir = join(packageRoot, "DEBIAN");
   const binDir = join(packageRoot, "usr/bin");
   const desktopDir = join(packageRoot, "usr/share/applications");
+  const autostartDir = join(packageRoot, "etc/xdg/autostart");
   const iconDir = join(packageRoot, "usr/share/icons/hicolor/256x256/apps");
-  for (const directory of [appRoot, controlDir, binDir, desktopDir, iconDir]) {
+  for (const directory of [appRoot, controlDir, binDir, desktopDir, autostartDir, iconDir]) {
     await mkdir(directory, { recursive: true, mode: 0o755 });
   }
   const tarFile = join(stagingDir, "app.tar");
@@ -102,6 +103,7 @@ try {
     `Exec=/usr/bin/${packageName} %u`, `Icon=${packageName}`, "Terminal=false", "StartupNotify=true",
     "Categories=AudioVideo;Graphics;", `MimeType=x-scheme-handler/${desktopBuildProfile.protocolScheme};`, "",
   ].join("\n"), { mode: 0o644 });
+  await copyFile(join(desktopDir, `${packageName}.desktop`), join(autostartDir, `${packageName}.desktop`));
   const iconPath = join(iconDir, `${packageName}.png`);
   await copyFile(resolve(projectDir, "packages/assets/logo.iconset/icon_256x256.png"), iconPath);
   await chmod(iconPath, 0o644);

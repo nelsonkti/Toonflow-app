@@ -1,4 +1,5 @@
 import { t, translateMessage } from "@toonflow/server/i18n";
+import { getNexApiHeaders } from "@toonflow/server/nexApi";
 import type { updateSnapshot } from "@toonflow/server/desktop";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -144,12 +145,13 @@ export default function createWindowsUpdater(resourcesDirectory: string, lifecyc
     return localInfo;
   }
 
-  function artifactUrl(fileName: string) {
+  function fetchArtifact(fileName: string, signal: AbortSignal) {
     const baseUrl = new URL(localInfo.baseUrl.endsWith("/") ? localInfo.baseUrl : `${localInfo.baseUrl}/`);
     if (!["http:", "https:"].includes(baseUrl.protocol)) throw new Error(t`更新地址无效`);
     const url = new URL(fileName, baseUrl);
     url.searchParams.set("transaction", randomUUID());
-    return url;
+    const headers = getNexApiHeaders(url);
+    return fetch(url, { headers, signal, redirect: headers["X-Sotto-Client"] ? "error" : "follow" });
   }
 
   async function checkForUpdate() {
@@ -161,7 +163,7 @@ export default function createWindowsUpdater(resourcesDirectory: string, lifecyc
       const info = await getLocalInfo();
       state.error = "";
       if (info.channel === "dev" || info.identifier === "local.toonflow.desktop.test") return state;
-      const response = await fetch(artifactUrl(`${info.channel}-win-${process.arch}-update.json`), { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
+      const response = await fetchArtifact(`${info.channel}-win-${process.arch}-update.json`, AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]));
       if (!response.ok) throw new Error(t`检查更新失败：HTTP ${response.status}`);
       const chunks: Uint8Array[] = [];
       let size = 0;
@@ -203,7 +205,7 @@ export default function createWindowsUpdater(resourcesDirectory: string, lifecyc
     const signal = AbortSignal.timeout(15 * 60_000);
     const progress: NonNullable<updateSnapshot["updateProgress"]> = { phase: "downloading", received: 0 };
     updateProgress = progress;
-    const response = await fetch(artifactUrl(fileName), { signal });
+    const response = await fetchArtifact(fileName, signal);
     if (!response.ok) throw new Error(t`下载更新失败：HTTP ${response.status}`);
     if (!response.body) throw new Error(t`下载更新失败：响应为空`);
     const contentLength = response.headers.get("content-length");

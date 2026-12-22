@@ -1,4 +1,6 @@
 ﻿import type { CustomProvider, CustomProviderModel } from "@/stores/settings";
+import { nexApiHeaders } from "@toonflow/server/nexApiHeaders";
+import { actualPlatform } from "@/lib/platform";
 
 const configuredApiUrl = typeof import.meta.env.VITE_NEX_API_URL === "string" ? import.meta.env.VITE_NEX_API_URL : "";
 const localHostnames = new Set(["localhost", "127.0.0.1", "::1"]);
@@ -12,12 +14,21 @@ function stripVersionPath(value: string) {
 
 export const sottoApiUrl = stripVersionPath(configuredApiUrl || defaultApiUrl);
 export const sottoAppId = (typeof import.meta.env.VITE_NEX_APP_ID === "string" && import.meta.env.VITE_NEX_APP_ID.trim()) || "sotto-images";
-const sottoClientMarker = "sotto-images";
 const configuredApiOrigin = /^https?:\/\//i.test(configuredApiUrl)
   ? stripVersionPath(configuredApiUrl)
   : isLocalHost ? "http://127.0.0.1:3008" : "https://nexapi.ehytech.com";
 const defaultModelBaseUrl = `${configuredApiOrigin}/v1`;
 export const xiuyingProviderId = "xiuyingApiKey";
+
+function clientHeaders() {
+  return nexApiHeaders(actualPlatform.isDesktop, import.meta.env.appVersion, window.sottoDesktopTarget);
+}
+
+export function fetchNexApi(path: string, init: RequestInit) {
+  const headers = new Headers(init.headers);
+  for (const [name, value] of Object.entries(clientHeaders())) headers.set(name, value);
+  return fetch(`${sottoApiUrl}${path}`, { ...init, headers });
+}
 
 const sessionStorageKey = "xiuying:sotto-session:v1";
 const legacySessionStorageKey = "toonflow:sotto-session:v1";
@@ -87,6 +98,7 @@ export type SottoSubscription = {
 };
 
 export type SottoOrder = {
+  canResume: boolean;
   product: SottoProduct;
   id: number;
   tradeNo: string;
@@ -104,6 +116,7 @@ export type SottoOrder = {
 
 export type SottoPayment = {
   tradeNo: string;
+  order?: SottoOrder;
   paymentUrl?: string;
   paymentParams?: Record<string, string>;
   paymentQrUrl?: string;
@@ -157,7 +170,7 @@ async function desktopStorage(value?: string | null): Promise<string | null> {
 
 function requestAuth(action: string, init: RequestInit) {
   const path = `${encodeURIComponent(sottoAppId)}/${action}`;
-  return window.sottoDesktopFetch?.(path, init) ?? fetch(`${sottoApiUrl}/api/app-auth/${path}`, init);
+  return window.sottoDesktopFetch?.(path, init) ?? fetchNexApi(`/api/app-auth/${path}`, init);
 }
 
 async function readSession() {
@@ -228,14 +241,13 @@ async function requestSotto<T>(path: string, session: SottoSession, init: Reques
     signal: billingSignal(init.signal),
     headers: {
       Authorization: `Bearer ${session.appAccessToken}`,
-      "X-Sotto-Client": sottoClientMarker,
       ...(init.body ? { "Content-Type": "application/json" } : {}),
       ...init.headers,
     },
     cache: "no-store",
   };
   const response = await (path === "/session" ? requestAuth("session", options)
-    : fetch(`${sottoApiUrl}/api/apps/${encodeURIComponent(sottoAppId)}${path}`, options));
+    : fetchNexApi(`/api/apps/${encodeURIComponent(sottoAppId)}${path}`, options));
   const payload = (await response.json().catch(() => null) ?? {}) as Record<string, unknown>;
   if (!response.ok || payload.success !== true || payload.data === undefined) {
     if (response.status === 401 && !init.signal?.aborted && typeof payload.message === "string"
@@ -309,8 +321,15 @@ export async function getSottoPlans(session: SottoSession, product: SottoProduct
 }
 
 export async function getSottoBillingSummary(session: SottoSession, signal?: AbortSignal) {
-  const data = await requestSotto<{ subscription: { active: unknown }; addon: { remaining_quota: number } }>("/billing/summary", session, { signal });
-  return { subscription: isRecord(data.subscription.active) ? normalizeSubscription(data.subscription.active) : null, addonQuota: data.addon.remaining_quota };
+  const data = await requestSotto<{ subscription: { active: unknown }; addon: { remaining_quota: number; grants: unknown } }>("/billing/summary", session, { signal });
+  const active = isRecord(data.subscription.active) ? data.subscription.active : null;
+  return {
+    subscription: active ? normalizeSubscription(active) : null,
+    subscriptionOrderId: typeof active?.order_id === "number" ? active.order_id : 0,
+    addonQuota: data.addon.remaining_quota,
+    addonOrderIds: Array.isArray(data.addon.grants) ? data.addon.grants.flatMap(grant =>
+      isRecord(grant) && grant.status === "active" && typeof grant.source_order_id === "number" ? [grant.source_order_id] : []) : [],
+  };
 }
 
 function normalizeAccount(value: Record<string, unknown>): SottoAccount {
@@ -330,7 +349,7 @@ export async function logoutSottoSession(session: SottoSession | null) {
   try {
     await requestAuth("logout", {
       method: "POST",
-      headers: { Authorization: `Bearer ${session.appAccessToken}`, "X-Sotto-Client": sottoClientMarker },
+      headers: { Authorization: `Bearer ${session.appAccessToken}` },
       cache: "no-store",
       signal: billingSignal(),
     });
@@ -369,7 +388,19 @@ function normalizeSubscription(value: Record<string, unknown>): SottoSubscriptio
 function normalizeOrder(value: unknown): SottoOrder | null {
   if (!isRecord(value) || typeof value.id !== "number" || typeof value.trade_no !== "string") return null;
   const product = value.product_type === "addon" ? "addon" : "monthly";
-  return { product, id: value.id, tradeNo: value.trade_no, planTitle: typeof value.plan_title === "string" && value.plan_title ? value.plan_title : product === "addon" ? "加量包" : "月付套餐", money: typeof value.money === "number" ? value.money : 0, currency: typeof value.currency === "string" ? value.currency : "CNY", paymentMethod: typeof value.payment_method === "string" ? value.payment_method : "", status: typeof value.status === "string" ? value.status : "pending", quotaTotal: typeof value.quota_total === "number" ? value.quota_total : 0, createTime: typeof value.create_time === "number" ? value.create_time : 0, completeTime: typeof value.complete_time === "number" ? value.complete_time : 0, subscriptionStartTime: typeof value.subscription_start_time === "number" ? value.subscription_start_time : 0, subscriptionEndTime: typeof value.subscription_end_time === "number" ? value.subscription_end_time : 0 };
+  return {
+    product, id: value.id, tradeNo: value.trade_no, canResume: value.can_resume === true,
+    planTitle: typeof value.plan_title === "string" && value.plan_title ? value.plan_title : product === "addon" ? "加量包" : "月付套餐",
+    money: typeof value.money === "number" ? value.money : 0,
+    currency: typeof value.currency === "string" ? value.currency : "CNY",
+    paymentMethod: typeof value.payment_method === "string" ? value.payment_method : "",
+    status: typeof value.status === "string" ? value.status : "pending",
+    quotaTotal: typeof value.quota_total === "number" ? value.quota_total : 0,
+    createTime: typeof value.create_time === "number" ? value.create_time : 0,
+    completeTime: typeof value.complete_time === "number" ? value.complete_time : 0,
+    subscriptionStartTime: typeof value.subscription_start_time === "number" ? value.subscription_start_time : 0,
+    subscriptionEndTime: typeof value.subscription_end_time === "number" ? value.subscription_end_time : 0,
+  };
 }
 
 export const orderPageSize = 10;
@@ -378,19 +409,35 @@ export async function listSottoOrders(session: SottoSession, page: number, signa
   return { items: data.items.map(normalizeOrder).filter((item): item is SottoOrder => Boolean(item)), total: data.total };
 }
 
-export async function createSottoOrder(session: SottoSession, plan: SottoPlan, paymentProvider: string) {
-  const data = await requestSotto<unknown>(`${productPath(plan.product)}/orders`, session, { method: "POST", body: JSON.stringify({ plan_id: plan.id, payment_provider: paymentProvider }) });
+export async function createSottoOrder(session: SottoSession, plan: SottoPlan, paymentProvider: string, paymentMode?: "native_qr") {
+  const data = await requestSotto<unknown>(`${productPath(plan.product)}/orders`, session, { method: "POST", body: JSON.stringify({ plan_id: plan.id, payment_provider: paymentProvider, ...(paymentMode ? { payment_mode: paymentMode } : {}) }) });
   if (!isRecord(data) || typeof data.trade_no !== "string") throw new Error("订单响应不完整");
+  if (data.payment_mode === "native_qr") {
+    const order = normalizeOrder(data.order);
+    if (!order?.canResume || order.tradeNo !== data.trade_no || order.product !== plan.product || order.status !== "pending" || order.money <= 0 || order.quotaTotal <= 0) throw new Error("订单信息异常");
+    return { tradeNo: data.trade_no, order, paymentMode: data.payment_mode };
+  }
   const params = isRecord(data.payment_params) ? Object.fromEntries(Object.entries(data.payment_params).map(([key, value]) => [key, String(value)])) : undefined;
-  const paymentMode = typeof data.payment_mode === "string" ? data.payment_mode : undefined;
-  if (paymentMode !== "wechat_jsapi" && (typeof data.payment_url !== "string" || !params || !Object.keys(params).length)) throw new Error("支付订单数据不完整，请稍后重试");
-  return { tradeNo: data.trade_no, paymentUrl: typeof data.payment_url === "string" ? data.payment_url : undefined, paymentParams: params, paymentQrUrl: typeof data.payment_qr_url === "string" ? data.payment_qr_url : undefined, paymentMode, jsapiConfig: isRecord(data.jsapi_config) ? Object.fromEntries(Object.entries(data.jsapi_config).map(([key, value]) => [key, String(value)])) : undefined } satisfies SottoPayment;
+  const returnedPaymentMode = typeof data.payment_mode === "string" ? data.payment_mode : undefined;
+  if (returnedPaymentMode === "wechat_jsapi") {
+    return { tradeNo: data.trade_no, paymentMode: returnedPaymentMode, jsapiConfig: isRecord(data.jsapi_config) ? Object.fromEntries(Object.entries(data.jsapi_config).map(([key, value]) => [key, String(value)])) : undefined };
+  }
+  if (typeof data.payment_url !== "string" || !params || !Object.keys(params).length) throw new Error("此订单无法在当前设备支付");
+  return { tradeNo: data.trade_no, paymentUrl: data.payment_url, paymentParams: params, paymentMode: returnedPaymentMode };
+}
+
+export async function getSottoPaymentQr(session: SottoSession, tradeNo: string, signal: AbortSignal) {
+  const data = await requestSotto<unknown>(`/billing/orders/${encodeURIComponent(tradeNo)}/qr`, session, { method: "POST", signal });
+  if (!isRecord(data) || data.trade_no !== tradeNo) throw new Error("付款码与订单不匹配");
+  if (data.confirming === true) return null;
+  if (typeof data.qr_code !== "string" || !data.qr_code || typeof data.expires_in !== "number" || data.expires_in <= 0) throw new Error("付款码无效，请刷新");
+  return { code: data.qr_code, expiresAt: Date.now() + data.expires_in * 1000 };
 }
 
 export async function getSottoOrder(session: SottoSession, product: SottoProduct, tradeNo: string, signal?: AbortSignal) {
   const data = await requestSotto<unknown>(`${productPath(product)}/orders/${encodeURIComponent(tradeNo)}`, session, { signal });
   const order = normalizeOrder(data);
-  if (!order) throw new Error("订单状态数据不完整");
+  if (!order || order.tradeNo !== tradeNo || order.product !== product) throw new Error("订单状态数据不完整");
   return order;
 }
 
@@ -402,9 +449,8 @@ export async function cancelSottoOrder(session: SottoSession, product: SottoProd
 }
 
 export async function getSottoModels(session: SottoSession, signal?: AbortSignal): Promise<SottoModel[]> {
-  const response = await fetch(`${sottoApiUrl}/v1/sotto/creative-models`, {
-    headers: { Authorization: `Bearer ${session.apiKey}`, "X-Sotto-Client": sottoClientMarker,
-      ...(window.sottoDesktopTarget ? { "X-Sotto-Desktop": window.sottoDesktopTarget } : {}) }, signal: billingSignal(signal), cache: "no-store",
+  const response = await fetchNexApi("/v1/sotto/creative-models", {
+    headers: { Authorization: `Bearer ${session.apiKey}` }, signal: billingSignal(signal), cache: "no-store",
   });
   if (response.status === 426 && window.sottoDesktopTarget && !signal?.aborted) {
     const { refreshDesktopPolicy } = await import("@/stores/desktopPolicy");
@@ -420,14 +466,15 @@ export async function getSottoModels(session: SottoSession, signal?: AbortSignal
 export async function getModelsByApiKey(apiUrl: string, apiKey: string) {
   const base = apiUrl.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
   if (!/^https?:\/\//i.test(base) || !apiKey.trim()) throw new Error("请输入有效的 API 地址和 Key");
-  const response = await fetch(`${base}/v1/models`, { headers: { Authorization: `Bearer ${apiKey.trim()}` }, cache: "no-store" });
+  const headers = { Authorization: `Bearer ${apiKey.trim()}`, ...(base === configuredApiOrigin ? clientHeaders() : {}) };
+  const response = await fetch(`${base}/v1/models`, { headers, cache: "no-store" });
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok || !Array.isArray(payload.data)) throw new Error(typeof payload.error === "string" ? payload.error : "无法读取模型列表");
   return payload.data.flatMap((item): CustomProviderModel[] => isRecord(item) && typeof item.id === "string" ? [{ id: item.id, label: typeof item.name === "string" ? item.name : item.id }] : []);
 }
 
 export function buildSottoProvider(session: SottoSession, models: SottoModel[]) {
-  return { id: xiuyingProviderId, label: "秀影", apiUrl: session.baseUrl, apiKey: session.apiKey, headers: { "X-Sotto-Client": sottoClientMarker }, protocol: "openai-completions", expiresAt: Math.min(session.expiresAt, session.apiKeyExpiresAt > 0 ? session.apiKeyExpiresAt : Infinity), models: models.filter(item => item.type === "text").map(({ id, label }) => ({ id, label })) };
+  return { id: xiuyingProviderId, label: "秀影", apiUrl: session.baseUrl, apiKey: session.apiKey, protocol: "openai-completions", expiresAt: Math.min(session.expiresAt, session.apiKeyExpiresAt > 0 ? session.apiKeyExpiresAt : Infinity), models: models.filter(item => item.type === "text").map(({ id, label }) => ({ id, label })) };
 }
 
 export function submitSottoPaymentForm(payment: SottoPayment) {
