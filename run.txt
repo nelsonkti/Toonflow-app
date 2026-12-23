@@ -31,6 +31,37 @@ bun run publish <产物目录> /mnt/cos/xiuying/desktop
 
 
 
+macOS 桌面（在 Toonflow-app 根目录执行）
+已解压的本机测试版：先启动 new-api（127.0.0.1:3008），然后直接打开，无需另跑 dev:server 或 dev:web。
+open work/macLocal/Sotto-Test.app
+
+首次准备（macOS 14+，需 Xcode Command Line Tools、Bun 和 Node；本机 Node 22.19.0）：
+bun install --frozen-lockfile
+bun apps/desktop/node_modules/electrobun/bin/electrobun.cjs prepare
+
+每次打开新终端要重新构建时，使用 Hutch 准备的 Bun 1.4.5，不替换全局 Bun：
+macArch=$(bun -p 'process.arch')
+export PATH="$HOME/.hutch/toolchains/bun/1.4.5/macos-$macArch:$PATH"
+bun --version
+
+首次构建或缺少 libthorvg.dylib、nativeSplash.dylib 时生成启动库。
+本机默认 clang++ 找不到 string、cmath，优先在当前终端使用完整 Xcode：
+if [ -d /Applications/Xcode.app/Contents/Developer ]; then export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi
+bun packages/startup/scripts/buildMac.ts
+
+日常源码调试（默认 local，使用项目 data/，会同步开发插件）：
+bun run dev:desktop
+
+也可以单独构建本地测试版（build:desktop 不指定环境时默认 online）：
+XIUYING_API_ENV=local bun run build:desktop
+
+免安装运行：从本次构建归档解压。重新解压前先退出并移走旧的 work/macLocal/Sotto-Test.app。
+if [ "$macArch" = arm64 ]; then macTarget=macArm64; else macTarget=macX64; fi
+mkdir -p work/macLocal
+tar -xf "build/desktop/artifactsTest/$macTarget/stable-macos-$macArch-Sotto-Test.app.tar.zst" -C work/macLocal
+open work/macLocal/Sotto-Test.app
+
+
 Windows 桌面打包（PowerShell；在 Toonflow-app 根目录执行）
 首次准备：安装 NSIS、Visual Studio C++ 生成工具和 Windows SDK，完成 docs/development.md 中的依赖安装与 Electrobun prepare。
 winget install --id NSIS.NSIS --exact --source winget
