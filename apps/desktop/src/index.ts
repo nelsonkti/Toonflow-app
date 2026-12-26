@@ -195,6 +195,7 @@ async function start() {
     // ACT: 宽高分别限制在屏幕可用区域内，预留标题栏和边距，不固定比例。
     const width = Math.min(1280, workArea.width - 64);
     const height = Math.min(960, workArea.height - 64);
+    const hideUntilReady = process.platform !== "darwin" && Boolean(splash);
     const mainWindow = new BrowserWindow({
       title: "秀影",
       url: getMainWindowUrl(connection.port, connection.remote, connection.hostMode),
@@ -249,7 +250,7 @@ async function start() {
           window.addEventListener("auxclick", openLink, true);
         })();
       `,
-      hidden: Boolean(splash),
+      hidden: hideUntilReady,
       frame: {
         width,
         height,
@@ -475,7 +476,7 @@ async function start() {
           if (splash) {
             await splash.finish();
             if (isClosing || !splash) return;
-            mainWindow.show();
+            if (hideUntilReady) mainWindow.show();
             splash.close();
             splash = undefined;
           }

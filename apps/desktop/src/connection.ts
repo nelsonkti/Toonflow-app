@@ -127,18 +127,25 @@ export default async function createDesktopConnection(app: express.Express, dire
         res.sendStatus(503);
       }
     });
-    gateway.all(/^\/api\/desktop\/sotto\/([a-z0-9-]+)\/(session|logout|wechat\/qr\/start|wechat\/qr\/poll)$/, async (req, res) => {
+    gateway.all(/^\/api\/desktop\/sotto\/([a-z0-9-]+)\/(.+)$/, async (req, res) => {
       const action = req.params[1];
-      if (req.method !== (action === "session" ? "GET" : "POST")) return void res.sendStatus(405);
+      const auth = /^(session|logout|wechat\/qr\/(start|poll))$/.test(action);
+      const read = /^(account|usage(\/summary)?|billing\/(summary|orders)|(subscription|addon)\/(plans|orders\/[\w-]+))$/.test(action);
+      const write = /^((subscription|addon)\/orders(\/[\w-]+\/cancel)?|billing\/orders\/[\w-]+\/qr)$/.test(action);
+      if (!auth && !read && !write) return void res.sendStatus(404);
+      if (req.method !== (action === "session" || read ? "GET" : "POST")) return void res.sendStatus(405);
+      const query = read ? new URL(req.originalUrl, origin).search : "";
+      const body = action === "wechat/qr/poll" ? { flow_id: req.body?.flow_id }
+        : write && action.endsWith("/orders") ? { plan_id: req.body?.plan_id, payment_provider: req.body?.payment_provider, payment_mode: req.body?.payment_mode } : undefined;
       try {
-        const response = await fetch(`${nexApiServerOrigin}/api/app-auth/${req.params[0]}/${action}`, {
+        const response = await fetch(`${nexApiServerOrigin}/api/${auth ? "app-auth" : "apps"}/${req.params[0]}/${action}${query}`, {
           method: req.method, redirect: "error", signal: AbortSignal.timeout(15000),
           headers: { ...getNexApiHeaders(), Authorization: req.get("Authorization") ?? "", "Content-Type": "application/json" },
-          body: action === "wechat/qr/poll" ? JSON.stringify({ flow_id: req.body?.flow_id }) : undefined,
+          body: JSON.stringify(body),
         });
         res.status(response.status).json(await response.json());
       } catch {
-        res.status(502).json({ message: "暂时无法连接登录服务，请检查网络后重试" });
+        res.status(502).json({ message: auth ? "暂时无法连接登录服务，请检查网络后重试" : "暂时无法连接账户服务，请检查网络后重试" });
       }
     });
     gateway.use("/api/connection", connection.router);

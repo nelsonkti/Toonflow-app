@@ -364,10 +364,16 @@ function stopOrderPolling() {
   window.clearTimeout(orderTimer);
   orderTimer = undefined;
 }
+function orderToQuery(tradeNo?: string) {
+  if (cashierOrder.value) return cashierOrder.value.status === "pending" ? cashierOrder.value : null;
+  if (activeSection.value !== "orders") return null;
+  const order = tradeNo ? orders.value.find(item => item.tradeNo === tradeNo) : pendingOrder.value;
+  return order?.status === "pending" ? order : null;
+}
 function scheduleOrderPoll() {
   stopOrderPolling();
-  if (disposed || document.hidden || !pendingOrder.value || (!cashierOrder.value && activeSection.value !== "orders")) return;
-  orderTimer = window.setTimeout(() => void refreshOrders(), 4000);
+  if (disposed || document.hidden || checkingOrder.value || !orderToQuery()) return;
+  orderTimer = window.setTimeout(() => void refreshOrders(), 3000);
 }
 async function syncBenefits(order: SottoOrder) {
   const current = session.value;
@@ -403,15 +409,16 @@ function finishOrder(order: SottoOrder) {
 }
 async function refreshOrders(tradeNo?: string) {
   const current = session.value;
-  const pending = tradeNo ? orders.value.find(order => order.tradeNo === tradeNo) : pendingOrder.value;
-  if (!current || (!cashierOrder.value && activeSection.value !== "orders")) return;
-  if (!pending) { await refresh(); return; }
-  if (loading.value || checkingOrder.value || cancellingOrder.value) { scheduleOrderPoll(); return; }
+  const pending = orderToQuery(tradeNo);
+  if (!current || !pending || checkingOrder.value || disposed || document.hidden) return;
+  if (loading.value || cancellingOrder.value) { scheduleOrderPoll(); return; }
+  stopOrderPolling();
   const { signal } = sectionController;
+  const isCurrent = () => !signal.aborted && orderToQuery(tradeNo)?.tradeNo === pending.tradeNo;
   checkingOrder.value = true;
   try {
     const latest = await getSottoOrder(current, pending.product, pending.tradeNo, signal);
-    if (signal.aborted || (!tradeNo && pendingOrder.value?.tradeNo !== pending.tradeNo)) return;
+    if (!isCurrent()) return;
     queryError.value = "";
     errorMessage.value = "";
     if (latest.status === "pending") {
@@ -422,7 +429,7 @@ async function refreshOrders(tradeNo?: string) {
     finishOrder(latest);
     if (activeSection.value === "orders") pendingOrder.value ??= orders.value.find(order => order.status === "pending") ?? null;
   } catch (error) {
-    if (signal.aborted) return;
+    if (!isCurrent()) return;
     if (cashierOrder.value?.tradeNo === pending.tradeNo) queryError.value = "暂时无法确认付款，请勿重复支付。";
     else errorMessage.value = error instanceof Error ? error.message : "订单状态暂时不可用";
   } finally {
@@ -494,7 +501,7 @@ function openPayment(value: unknown) {
   if (!canResume(order) || cancellingOrder.value) return;
   queryError.value = "";
   pendingOrder.value = cashierOrder.value = order;
-  scheduleOrderPoll();
+  void refreshOrders();
 }
 function closeCashier() {
   cashierOrder.value = null;
@@ -510,7 +517,7 @@ function continueCreation() {
 }
 function handleVisibilityChange() {
   if (document.hidden) stopOrderPolling();
-  else if (pendingOrder.value) void refreshOrders();
+  else void refreshOrders();
 }
 function syncSession() {
   const next = getSottoSession();
@@ -559,6 +566,8 @@ watch([activeSection, () => session.value?.appAccessToken, () => session.value?.
 }, { immediate: true });
 onMounted(() => {
   window.addEventListener(sottoSessionEvent, syncSession);
+  window.addEventListener("focus", handleVisibilityChange);
+  window.addEventListener("online", handleVisibilityChange);
   document.addEventListener("visibilitychange", handleVisibilityChange);
 });
 onBeforeUnmount(() => {
@@ -566,6 +575,8 @@ onBeforeUnmount(() => {
   sectionController.abort();
   stopOrderPolling();
   stopQrLogin();
+  window.removeEventListener("focus", handleVisibilityChange);
+  window.removeEventListener("online", handleVisibilityChange);
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   window.removeEventListener(sottoSessionEvent, syncSession);
 });

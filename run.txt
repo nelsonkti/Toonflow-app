@@ -31,35 +31,58 @@ bun run publish <产物目录> /mnt/cos/xiuying/desktop
 
 
 
-macOS 桌面（在 Toonflow-app 根目录执行）
-已解压的本机测试版：先启动 new-api（127.0.0.1:3008），然后直接打开，无需另跑 dev:server 或 dev:web。
+macOS 桌面（zsh；在 Toonflow-app 根目录执行）
+仅运行已解压的测试版：先启动 new-api（127.0.0.1:3008），无需另跑 dev:server 或 dev:web。
+注意：这条命令只打开已有副本，不会加载最新源码。改代码后请用下方“重新构建并更新测试版”。
 open work/macLocal/Sotto-Test.app
 
 首次准备（macOS 14+，需 Xcode Command Line Tools、Bun 和 Node；本机 Node 22.19.0）：
 bun install --frozen-lockfile
 bun apps/desktop/node_modules/electrobun/bin/electrobun.cjs prepare
 
-每次打开新终端要重新构建时，使用 Hutch 准备的 Bun 1.4.5，不替换全局 Bun：
+每个新终端构建前先执行以下整段，使用 Hutch 的 Bun 1.4.5，不替换全局 Bun。
+Intel 对应 x64 / macX64，Apple Silicon 对应 arm64 / macArm64；请在对应架构的 Mac 上打包。
 macArch=$(bun -p 'process.arch')
+if [ "$macArch" = arm64 ]; then macTarget=macArm64; else macTarget=macX64; fi
 export PATH="$HOME/.hutch/toolchains/bun/1.4.5/macos-$macArch:$PATH"
+if [ -d /Applications/Xcode.app/Contents/Developer ]; then export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi
 bun --version
 
-首次构建或缺少 libthorvg.dylib、nativeSplash.dylib 时生成启动库。
-本机默认 clang++ 找不到 string、cmath，优先在当前终端使用完整 Xcode：
-if [ -d /Applications/Xcode.app/Contents/Developer ]; then export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi
+确认输出为 1.4.5 后继续。首次构建或缺少 libthorvg.dylib、nativeSplash.dylib 时生成启动库：
 bun packages/startup/scripts/buildMac.ts
 
-日常源码调试（默认 local，使用项目 data/，会同步开发插件）：
-bun run dev:desktop
+日常源码调试（使用项目 data/，会同步开发插件）：
+XIUYING_API_ENV=local bun run dev:desktop
 
-也可以单独构建本地测试版（build:desktop 不指定环境时默认 online）：
+重新构建并更新测试版（免安装）：先按 Command + Q 完全退出秀影测试版，再执行整个括号块。
+build:desktop 只更新 build 下的归档，不会更新 work/macLocal。先解压新包，再备份旧副本，避免覆盖解压残留旧资源。
+(
+set -e
+: "${macTarget:?请先执行上方新终端构建准备}"
 XIUYING_API_ENV=local bun run build:desktop
-
-免安装运行：从本次构建归档解压。重新解压前先退出并移走旧的 work/macLocal/Sotto-Test.app。
-if [ "$macArch" = arm64 ]; then macTarget=macArm64; else macTarget=macX64; fi
 mkdir -p work/macLocal
-tar -xf "build/desktop/artifactsTest/$macTarget/stable-macos-$macArch-Sotto-Test.app.tar.zst" -C work/macLocal
-open work/macLocal/Sotto-Test.app
+stage=$(mktemp -d work/macLocal/buildXXXXXX)
+tar -xf "build/desktop/artifactsTest/$macTarget/stable-macos-$macArch-Sotto-Test.app.tar.zst" -C "$stage"
+app=work/macLocal/Sotto-Test.app
+test -d "$stage/Sotto-Test.app/Contents"
+if [ -e "$app" ]; then mv "$app" "$stage/previousApp"; echo "旧版备份：$stage/previousApp"; fi
+mv "$stage/Sotto-Test.app" "$app"
+open "$app"
+)
+
+macOS 安装包（PKG）：以下两种环境按需选一种。package:desktop 已包含构建，无需先跑 build:desktop。
+版本号 2.0.2 仅为示例，正式发布前换成未使用过的 X.Y.Z。build:desktop 和 package:desktop 默认 online。
+
+本地测试包（连接 http://127.0.0.1:3008，安装为 /Applications/Sotto-Test.app）：
+XIUYING_API_ENV=local appVersion=2.0.2 bun run package:desktop && open "build/desktop/artifactsTest/$macTarget"
+文件名：Sotto-Test-2.0.2-macos-<架构>.pkg
+
+正式环境包（连接 https://nexapi.ehytech.com，安装为 /Applications/Sotto.app）：
+XIUYING_API_ENV=online appVersion=2.0.2 bun run package:desktop && open "build/desktop/artifacts/$macTarget"
+文件名：Sotto-2.0.2-macos-<架构>.pkg
+
+默认内置 Bun。需要精简 PKG 时，在打包命令前加 TOONFLOW_EXTERNAL_RUNTIME=1，安装时需联网下载或复用已缓存的 Bun。
+online 只切换服务环境，不代表已签名、公证或发布。对外分发前按 docs/development.md 的 macOS 签名与公证说明配置证书和凭据。
 
 
 Windows 桌面打包（PowerShell；在 Toonflow-app 根目录执行）

@@ -246,8 +246,9 @@ async function requestSotto<T>(path: string, session: SottoSession, init: Reques
     },
     cache: "no-store",
   };
+  const appPath = `${encodeURIComponent(sottoAppId)}${path}`;
   const response = await (path === "/session" ? requestAuth("session", options)
-    : fetchNexApi(`/api/apps/${encodeURIComponent(sottoAppId)}${path}`, options));
+    : window.sottoDesktopFetch?.(appPath, options) ?? fetchNexApi(`/api/apps/${appPath}`, options));
   const payload = (await response.json().catch(() => null) ?? {}) as Record<string, unknown>;
   if (!response.ok || payload.success !== true || payload.data === undefined) {
     if (response.status === 401 && !init.signal?.aborted && typeof payload.message === "string"

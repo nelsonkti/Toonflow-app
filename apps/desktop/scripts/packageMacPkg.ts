@@ -120,6 +120,13 @@ PLIST
 fi
 USER_SCRIPT
 `, { mode: 0o755 });
+  const componentsPath = join(stagingDir, "components.plist");
+  await run(["/usr/bin/pkgbuild", "--analyze", "--root", applicationDir, componentsPath]);
+  await run(["/usr/bin/plutil", "-convert", "json", componentsPath]);
+  const components = await file(componentsPath).json() as { RootRelativeBundlePath: string; BundleIsRelocatable?: boolean; BundlePreInstallScriptPath?: string; BundleInstallScriptTimeout?: number }[];
+  const application = components.find(item => item.RootRelativeBundlePath === appName);
+  if (!application) throw new Error("PKG 组件清单缺少 秀影 应用。");
+  application.BundleIsRelocatable = false;
   if (externalRuntime) {
     copyFileSync(bunPath, join(scriptsDir, "runtimeInstaller"));
     chmodSync(join(scriptsDir, "runtimeInstaller"), 0o755);
@@ -142,24 +149,14 @@ trap 'exit 2' HUP INT TERM
 /bin/chmod 644 "$temporaryDirectory/runtimeInfo.json"
 /bin/launchctl asuser "$consoleUid" /usr/bin/sudo -H -u "$consoleUser" -- "$temporaryDirectory/runtimeInstaller" --prepare-runtime "$temporaryDirectory" "$$"
 `, { mode: 0o755 });
-    const componentsPath = join(stagingDir, "components.plist");
-    await run(["/usr/bin/pkgbuild", "--analyze", "--root", applicationDir, componentsPath]);
-    await run(["/usr/bin/plutil", "-convert", "json", componentsPath]);
-    const components = await file(componentsPath).json() as { RootRelativeBundlePath: string; BundleIsRelocatable?: boolean; BundlePreInstallScriptPath?: string; BundleInstallScriptTimeout?: number }[];
-    const application = components.find(item => item.RootRelativeBundlePath === appName);
-    if (!application) throw new Error("PKG 组件清单缺少 秀影 应用。");
-    application.BundleIsRelocatable = false;
     application.BundlePreInstallScriptPath = "prepareRuntime";
     application.BundleInstallScriptTimeout = 3600;
-    writeAtomicSync(componentsPath, JSON.stringify(components));
-    await run(["/usr/bin/plutil", "-convert", "xml1", componentsPath]);
-    await run(["/usr/bin/pkgbuild", "--root", applicationDir, "--component-plist", componentsPath, "--scripts", scriptsDir,
-      "--identifier", desktopConfig.app.identifier, "--version", version, "--install-location", "/Applications",
-      "--compression", "latest", "--min-os-version", "14.0", component]);
-  } else {
-    await run(["/usr/bin/pkgbuild", "--root", applicationDir, "--scripts", scriptsDir, "--install-location", "/Applications",
-      "--identifier", desktopConfig.app.identifier, "--version", version, component]);
   }
+  writeAtomicSync(componentsPath, JSON.stringify(components));
+  await run(["/usr/bin/plutil", "-convert", "xml1", componentsPath]);
+  await run(["/usr/bin/pkgbuild", "--root", applicationDir, "--component-plist", componentsPath, "--scripts", scriptsDir,
+    "--identifier", desktopConfig.app.identifier, "--version", version, "--install-location", "/Applications",
+    ...(externalRuntime ? ["--compression", "latest", "--min-os-version", "14.0"] : []), component]);
   const identity = JSON.stringify({
     identifier: appVersion.identifier, channel: appVersion.channel, version, hash: appVersion.hash, platform: "macos", arch: process.arch,
   });

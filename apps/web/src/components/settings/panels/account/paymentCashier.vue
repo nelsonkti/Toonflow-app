@@ -57,9 +57,8 @@
         </div>
       </div>
       <div v-if="order.status === 'pending'" class="cashierHelp">
-        <span role="status">{{ queryError || (showHelp ? '如已扣款，请勿重复付款。' : '付款后自动更新，无需手动确认') }}</span>
-        <el-button v-if="showHelp || queryError" link type="primary" :loading="checking" @click="emit('query')">查询支付结果</el-button>
-        <el-button v-else link type="primary" @click="showHelp = true">支付遇到问题？</el-button>
+        <span role="status">{{ queryError || (queried ? '尚未收到支付确认，如已扣款请勿重复付款。' : '付款后自动更新，无需手动确认') }}</span>
+        <el-button link type="primary" :loading="checking && queried" @click="queried = true; emit('query')">查询支付结果</el-button>
       </div>
     </div>
   </el-dialog>
@@ -84,7 +83,7 @@ const emit = defineEmits<{ close: []; query: []; orders: []; continueCreation: [
 const codeLoading = ref(false);
 const codeError = ref("");
 const confirming = ref(false);
-const showHelp = ref(false);
+const queried = ref(false);
 const qrCode = ref("");
 const secondsLeft = ref(0);
 const countdown = computed(() => [Math.floor(secondsLeft.value / 60), secondsLeft.value % 60].map(value => String(value).padStart(2, "0")).join(":"));
